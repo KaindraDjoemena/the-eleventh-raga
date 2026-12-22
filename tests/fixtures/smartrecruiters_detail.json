@@ -1,0 +1,16 @@
+{
+ "id": "1",
+ "postingUrl": "https://jobs.smartrecruiters.com/Ubisoft2/1-game-programmer-intern",
+ "jobAd": {
+  "sections": {
+   "jobDescription": {
+    "title": "Job",
+    "text": "<p>Build games.</p>"
+   },
+   "qualifications": {
+    "title": "Q",
+    "text": "<p>C++</p>"
+   }
+  }
+ }
+}

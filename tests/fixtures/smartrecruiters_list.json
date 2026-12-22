@@ -1,0 +1,46 @@
+{
+ "totalFound": 2,
+ "offset": 0,
+ "limit": 100,
+ "content": [
+  {
+   "id": "1",
+   "name": "Game Programmer Intern",
+   "company": {
+    "name": "Ubisoft"
+   },
+   "location": {
+    "fullLocation": "Jakarta, Indonesia",
+    "country": "id",
+    "remote": false
+   },
+   "releasedDate": "2026-12-01T00:00:00.000Z",
+   "department": {
+    "label": "Tech"
+   },
+   "typeOfEmployment": {
+    "label": "Internship"
+   },
+   "experienceLevel": {
+    "label": "Entry"
+   },
+   "ref": "https://api.smartrecruiters.com/v1/companies/ubisoft2/postings/1"
+  },
+  {
+   "id": "2",
+   "name": "Senior Producer",
+   "company": {
+    "name": "Ubisoft"
+   },
+   "location": {
+    "fullLocation": "Paris, France",
+    "remote": false
+   },
+   "releasedDate": "2026-12-02T00:00:00.000Z",
+   "typeOfEmployment": {
+    "label": "Full-time"
+   },
+   "ref": "https://api.smartrecruiters.com/v1/companies/ubisoft2/postings/2"
+  }
+ ]
+}

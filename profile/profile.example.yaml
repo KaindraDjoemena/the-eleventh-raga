@@ -1,0 +1,61 @@
+# Your single source of truth. The LLM only uses facts written here and in master_cv.md.
+# Copy to profile.yaml (`intern init` does this) and fill it in.
+
+name: Your Name
+email: you@example.com
+phone: "+62 812 0000 0000"
+location: Jakarta, Indonesia
+timezone: UTC+7
+links:
+  linkedin: https://www.linkedin.com/in/your-handle
+  github: https://github.com/your-handle
+  portfolio: https://your-site.example
+
+work_authorization: >
+  Indonesian citizen. Can work remotely from Indonesia for any company.
+  Needs visa sponsorship for on-site roles outside Indonesia.
+
+availability:
+  start: 2027-06
+  duration_months: 3-6
+  hours_per_week: 40
+
+education:
+  - school: Your University
+    degree: B.Sc. Computer Science
+    start: 2023
+    end: 2027
+    gpa: "3.7/4.0"
+    relevant_courses: [Data Structures, Computer Graphics, Machine Learning]
+
+skills:
+  languages: [Python, C++, GDScript, JavaScript]
+  frameworks: [Godot, PyTorch, FastAPI]
+  tools: [Git, Linux, Docker, QGIS]
+
+experience:
+  - org: Example Org
+    role: Software Engineering Intern
+    start: 2026-01
+    end: 2026-04
+    bullets:
+      - Built X that did Y, measured as Z.
+
+projects:
+  - name: Example Project
+    link: https://github.com/your-handle/example
+    tech: [Python, Godot]
+    bullets:
+      - What it does and one concrete result.
+
+# Preferences used by the scorer.
+preferences:
+  prefer: [remote roles at foreign companies, game dev, graphics, GIS, ML]
+  avoid: [unpaid roles longer than 3 months]
+  languages_spoken: [Indonesian, English]
+
+# Short answers reused in application forms.
+answers:
+  why_internship: >
+    One or two sentences about what you want to learn.
+  salary_expectation: Negotiable

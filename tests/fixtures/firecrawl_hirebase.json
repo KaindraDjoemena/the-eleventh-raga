@@ -1,0 +1,547 @@
+{
+ "success": true,
+ "data": {
+  "alexandria": [
+   {
+    "provider": "hirebase",
+    "capability": "jobs/search",
+    "creditsCost": 6,
+    "data": {
+     "jobs": [
+      {
+       "job_title": "Intern - Software Engineer, AI",
+       "description": "<h2>Role Overview</h2><p>Software Engineering Intern on Rescale's Storage and Billing team, working remotely in the United States. The team builds storage and file systems behind HPC simulations for aerospace, energy and manufacturing customers.</p><h2>What You Will Do</h2><p>Ship a real product feature to production used by Rescale customers running HPC simulations. Take a well-defined project in Rescale's HPC storage and file management products from design through release. Use AI agents across the development lifecycle to ship quality, scalable software.</p><h2>Why It Might Be a Fit</h2><p>Suits curious students who already build software with AI agents and have a strong working knowledge of agentic workflows. An engineering mentor guides you from your first milestone to a final demo in front of the whole engineering team. You need at least 20 hours per week during North America working hours, and must be a US Person.</p><h2>Requirements</h2><ul><li>On track to graduate in May 2027 with a degree in Computer Science, Computer Engineering or EECS</li><li>Coursework or outside projects where you developed a substantial software system with AI agents assisting</li><li>Strong working knowledge of agentic workflows</li><li>Understanding of software engineering principles</li><li>Familiarity with Go, Java or Python</li><li>Availability for at least 20 hours per week during North America working hours</li><li>Must be a US Person</li></ul><h2>Benefits</h2><ul><li>Remote work</li></ul>",
+       "application_link": "https://jobs.ashbyhq.com/rescale/bd05ed91-5452-4e83-8698-f1445aa50912",
+       "location_raw": "Remote (United States)",
+       "job_type": "Internship",
+       "location_type": "Remote",
+       "date_posted": "2026-12-04",
+       "job_board": "ashby",
+       "job_board_link": "https://jobs.ashbyhq.com/rescale",
+       "platform_job_id": "bd05ed91-5452-4e83-8698-f1445aa50912",
+       "company_name": "Rescale",
+       "company_slug": "rescale",
+       "company_link": "rescale.com",
+       "language": "en",
+       "requirements_summary": "Candidates must be on track to graduate in May 2027 with a degree in CS, Computer Engineering or EECS, and have built substantial software systems with AI agents. They also need a strong grasp of agentic workflows, software engineering principles and familiarity with Go, Java or Python. They must be a US Person and available at least 20 hours per week during North America working hours",
+       "benefits": [
+        "Remote work"
+       ],
+       "job_categories": [
+        "Software Engineer Jobs"
+       ],
+       "education_level": "Bachelor's degree",
+       "experience_level": "Entry-Level",
+       "visa_sponsored": false,
+       "technologies": [
+        "Go",
+        "Java",
+        "Python"
+       ],
+       "skills": [
+        "Software engineering",
+        "Agentic workflows",
+        "AI-assisted software development",
+        "HPC and engineering simulation"
+       ],
+       "team": "Storage and Billing",
+       "recruiter_agency": false,
+       "offers_equity": false,
+       "equity": null,
+       "job_title_raw": "Intern - Software Engineer, AI",
+       "md5_hash": "1b534ccc1b53e88d346fbbe5d97e3cae",
+       "job_slug": "intern-software-engineer-ai-5297d114",
+       "yoe_range": {
+        "min": 0,
+        "max": null
+       },
+       "flexibility_score": 5.3,
+       "compensation_value_score": 5,
+       "benefits_score": 2.8,
+       "impact_autonomy_score": 6,
+       "prestige_score": 5.1,
+       "growth_score": 5.2,
+       "coolness_score": 5.3,
+       "salary_range": {
+        "min": 48.45,
+        "max": null,
+        "currency": "USD",
+        "period": "hourly"
+       },
+       "meta_completeness": false,
+       "first_ingested": "2026-12-05T00:14:35.534000",
+       "signals": [],
+       "locations": [
+        {
+         "city": null,
+         "region": null,
+         "country": "United States",
+         "coordinates": {
+          "type": "Point",
+          "coordinates": [
+           -100.445882,
+           39.7837304
+          ]
+         },
+         "bbox": [
+          -14.7608358,
+          71.5889534,
+          -180,
+          180
+         ],
+         "address": "United States"
+        }
+       ],
+       "detected_technologies": [
+        {
+         "slug": "go",
+         "name": "Go",
+         "category": {
+          "slug": "lang.general",
+          "name": "Programming Languages > General-purpose languages"
+         },
+         "required": false,
+         "in_title": false
+        },
+        {
+         "slug": "java",
+         "name": "Java",
+         "category": {
+          "slug": "lang.general",
+          "name": "Programming Languages > General-purpose languages"
+         },
+         "required": false,
+         "in_title": false
+        },
+        {
+         "slug": "python",
+         "name": "Python",
+         "category": {
+          "slug": "lang.general",
+          "name": "Programming Languages > General-purpose languages"
+         },
+         "required": false,
+         "in_title": false
+        }
+       ],
+       "salary_annual": {
+        "min": 100776,
+        "max": 100776,
+        "currency": "USD"
+       }
+      },
+      {
+       "job_title": "Intern - Software Engineer, Agent Platform",
+       "description": "<h2>Role Overview</h2><p>Software Engineering Intern on Rescale's Agent Platform team, working remotely in the United States. The team builds AI agents that help engineers set up, run and analyze HPC simulations for aerospace, energy and manufacturing teams.</p><h2>What You Will Do</h2><p>Ship a real product feature to production that Rescale customers use for HPC simulations. Take a well-defined project in orchestration, skills or core platform agents from design through release. Use AI agents across the development lifecycle to ship quality, scalable software.</p><h2>Why It Might Be a Fit</h2><p>Suits students who already build software with AI agents and have a strong working knowledge of agentic workflows. An engineering mentor guides you from your first milestone to a final demo in front of the whole engineering team. You need at least 20 hours per week during North America working hours.</p><h2>Requirements</h2><ul><li>On track to graduate in May 2027 with a degree in Computer Science, Computer Engineering or EECS</li><li>Coursework or outside projects developing a substantial software system with AI agents assisting</li><li>Strong working knowledge of agentic workflows</li><li>Understanding of software engineering principles</li><li>Familiarity with Go, Java or Python</li><li>Availability for at least 20 hours per week (up to 40) during North America working hours</li></ul><h2>Benefits</h2><ul><li>Remote work</li></ul>",
+       "application_link": "https://jobs.ashbyhq.com/rescale/e8cc3cce-efc0-4d25-82a1-da198842248f",
+       "location_raw": "Remote (United States)",
+       "job_type": "Internship",
+       "location_type": "Remote",
+       "date_posted": "2026-12-11",
+       "job_board": "ashby",
+       "job_board_link": "https://jobs.ashbyhq.com/rescale",
+       "platform_job_id": "e8cc3cce-efc0-4d25-82a1-da198842248f",
+       "salary_range": {
+        "min": 48.35,
+        "max": null,
+        "currency": "USD",
+        "period": "hourly"
+       },
+       "company_name": "Rescale",
+       "company_slug": "rescale",
+       "company_link": "rescale.com",
+       "language": "en",
+       "requirements_summary": "Candidates must be on track to graduate in May 2027 with a degree in CS, Computer Engineering or EECS. They need coursework or projects building substantial software systems with AI agents, a strong grasp of agentic workflows, and familiarity with Go, Java or Python. They must also be available at least 20 hours per week during North America working hours",
+       "benefits": [
+        "Remote work"
+       ],
+       "job_categories": [
+        "Software Engineer Jobs"
+       ],
+       "education_level": "Bachelor's degree",
+       "experience_level": "Entry-Level",
+       "visa_sponsored": false,
+       "technologies": [
+        "Go",
+        "Java",
+        "Python"
+       ],
+       "skills": [
+        "Software engineering",
+        "AI agents",
+        "Agentic workflows",
+        "HPC and engineering simulation"
+       ],
+       "team": "Agent Platform",
+       "recruiter_agency": false,
+       "offers_equity": false,
+       "equity": null,
+       "job_title_raw": "Intern - Software Engineer, Agent Platform",
+       "md5_hash": "524369558ae84ce1e5e031e2c604a722",
+       "job_slug": "intern-software-engineer-agent-platform-eaa22bb1",
+       "yoe_range": {
+        "min": 0,
+        "max": null
+       },
+       "flexibility_score": 5.3,
+       "compensation_value_score": 4.9,
+       "benefits_score": 2.7,
+       "impact_autonomy_score": 5.9,
+       "prestige_score": 5,
+       "growth_score": 5.1,
+       "coolness_score": 5.2,
+       "meta_completeness": false,
+       "first_ingested": "2026-12-11T18:28:03.560000",
+       "signals": [],
+       "locations": [
+        {
+         "city": null,
+         "region": null,
+         "country": "United States",
+         "coordinates": {
+          "type": "Point",
+          "coordinates": [
+           -100.445882,
+           39.7837304
+          ]
+         },
+         "bbox": [
+          -14.7608358,
+          71.5889534,
+          -180,
+          180
+         ],
+         "address": "United States"
+        }
+       ],
+       "detected_technologies": [
+        {
+         "slug": "go",
+         "name": "Go",
+         "category": {
+          "slug": "lang.general",
+          "name": "Programming Languages > General-purpose languages"
+         },
+         "required": false,
+         "in_title": false
+        },
+        {
+         "slug": "java",
+         "name": "Java",
+         "category": {
+          "slug": "lang.general",
+          "name": "Programming Languages > General-purpose languages"
+         },
+         "required": false,
+         "in_title": false
+        },
+        {
+         "slug": "python",
+         "name": "Python",
+         "category": {
+          "slug": "lang.general",
+          "name": "Programming Languages > General-purpose languages"
+         },
+         "required": false,
+         "in_title": false
+        }
+       ],
+       "salary_annual": {
+        "min": 100568,
+        "max": 100568,
+        "currency": "USD"
+       }
+      },
+      {
+       "job_title": "Software Development/Engineer Intern - Summer 2027",
+       "description": "<h2>Role Overview</h2><p>Remote Software Development/Engineer Internship for Summer 2027 with CACI's DarkBlue Intelligence Group. The team builds software that scrapes information from the Dark Web and end-to-end encrypted applications such as Telegram. It also builds tools for analysts to query the data and to access the live Dark Web safely in a virtual environment.</p><h2>What You Will Do</h2><p>Operate in all phases of the application lifecycle, from systems engineering and requirement analysis to technical design, system integration, implementation and deployment. Work in an agile team using industry-proven design patterns and open-source tools.</p><h2>Why It Might Be a Fit</h2><p>Suits a full-time computer science, software engineering, data science or related student with modern development experience, debugging skills and GitHub familiarity. The role is remote with core hours of 9 a.m. \u2013 5 p.m. EST, and office space is available in Northern Virginia and Charlottesville, VA. Pay is $39,900-$79,900, with benefits including healthcare, wellness, financial, retirement, family support, continuing education and time off.</p><h2>Requirements</h2><ul><li>Experience with modern software development (e.g., Python, JavaScript, GoLang) as part of a development team using remote computing through proxies</li><li>Working knowledge of GitHub for task tracking, branched development, pull requests</li><li>Experience with modern web application development including JavaScript, Node.js, Angular or React</li><li>Debugging and run time skills</li><li>Currently enrolled in a full-time Undergraduate, Graduate, or Doctorate program in Computer Science, Software Development/Engineering, Data Science or related area</li><li>Legally authorized to work in the United States without employer sponsorship</li></ul><h2>Benefits</h2><ul><li>Flexible time off benefit</li><li>Robust learning resources</li><li>Healthcare</li><li>Wellness</li><li>Financial</li><li>Retirement</li><li>Family support</li><li>Continuing education</li><li>Time off benefits</li></ul>",
+       "application_link": "https://caci.wd1.myworkdayjobs.com/External/job/Remote-Any-State/Software-Development-Engineer-Intern---Summer-2027_334752",
+       "location_raw": "Remote (Any State)",
+       "date_posted": "2026-12-15",
+       "job_board": "workday",
+       "job_board_link": "https://caci.wd1.myworkdayjobs.com/External",
+       "platform_job_id": "334752",
+       "company_name": "CACI International",
+       "company_slug": "caci-international-inc",
+       "company_link": "https://www.caci.com",
+       "salary_range": {
+        "min": 39900,
+        "max": 79900,
+        "currency": "USD",
+        "period": "yearly"
+       },
+       "language": "en",
+       "requirements_summary": "Requires modern software development experience (Python, JavaScript, GoLang) and web application development experience (JavaScript, Node.js, Angular or React), plus debugging skills and GitHub familiarity. Candidates must be full-time students in a related field and authorized to work in the US without sponsorship",
+       "benefits": [
+        "Flexible time off benefit",
+        "Robust learning resources",
+        "Healthcare",
+        "Wellness",
+        "Financial",
+        "Retirement",
+        "Family support",
+        "Continuing education",
+        "Time off benefits"
+       ],
+       "job_categories": [
+        "Information Technology Jobs",
+        "Software Engineer Jobs"
+       ],
+       "job_type": "Internship",
+       "location_type": "Remote",
+       "experience_level": "Entry-Level",
+       "visa_sponsored": false,
+       "technologies": [
+        "Python",
+        "JavaScript",
+        "GoLang",
+        "GitHub",
+        "Node.js",
+        "Angular",
+        "React",
+        "Linux",
+        "ElasticSearch",
+        "Amazon Web Services",
+        "Secure Shell (SSH)",
+        "Tor Network"
+       ],
+       "skills": [
+        "Software development",
+        "Web application development",
+        "Debugging",
+        "Run time skills",
+        "Systems engineering",
+        "Requirement analysis",
+        "Technical design",
+        "System integration",
+        "Implementation",
+        "Deployment",
+        "Agile teamwork",
+        "Communication"
+       ],
+       "team": "DarkBlue Intelligence Group",
+       "recruiter_agency": false,
+       "offers_equity": false,
+       "equity": null,
+       "job_title_raw": "Software Development/Engineer Intern - Summer 2027",
+       "md5_hash": "19d0828eca5c20e4e8f2c12ad613cec4",
+       "job_slug": "software-development-engineer-intern-summer-2027-8b3f392e",
+       "yoe_range": {
+        "min": 0,
+        "max": null
+       },
+       "flexibility_score": 3.8,
+       "compensation_value_score": 4.4,
+       "benefits_score": 2.5,
+       "impact_autonomy_score": 4.6,
+       "prestige_score": 4.7,
+       "growth_score": 4.3,
+       "coolness_score": 4.2,
+       "education_level": null,
+       "meta_completeness": false,
+       "first_ingested": "2026-12-15T21:09:35.503000",
+       "signals": [],
+       "locations": [
+        {
+         "city": null,
+         "region": null,
+         "country": "United States",
+         "coordinates": {
+          "type": "Point",
+          "coordinates": [
+           -100.445882,
+           39.7837304
+          ]
+         },
+         "bbox": [
+          -14.7608358,
+          71.5889534,
+          -180,
+          180
+         ],
+         "address": "United States"
+        },
+        {
+         "city": "Alexandria",
+         "region": "Virginia",
+         "country": "United States",
+         "coordinates": {
+          "type": "Point",
+          "coordinates": [
+           -77.1144703,
+           38.8408718
+          ]
+         },
+         "bbox": [
+          38.8381898,
+          38.8433342,
+          -77.1181974,
+          -77.1095892
+         ],
+         "address": "Northern Virginia Community College - Alexandria Campus, 5000, Dawes Avenue, John Adams, Alexandria, Fairfax County, Virginia, 22311, United States"
+        },
+        {
+         "city": "Charlottesville",
+         "region": "Virginia",
+         "country": "United States",
+         "coordinates": {
+          "type": "Point",
+          "coordinates": [
+           -78.4766781,
+           38.029306
+          ]
+         },
+         "bbox": [
+          38.0095927,
+          38.0705032,
+          -78.5237084,
+          -78.4462997
+         ],
+         "address": "Charlottesville, Virginia, United States"
+        }
+       ],
+       "detected_technologies": [
+        {
+         "slug": "telegram",
+         "name": "Telegram",
+         "category": {
+          "slug": "collab.chat_video",
+          "name": "Productivity and Collaboration > Messaging and video conferencing"
+         },
+         "required": false,
+         "in_title": false
+        },
+        {
+         "slug": "python",
+         "name": "Python",
+         "category": {
+          "slug": "lang.general",
+          "name": "Programming Languages > General-purpose languages"
+         },
+         "required": true,
+         "in_title": false
+        },
+        {
+         "slug": "javascript",
+         "name": "JavaScript",
+         "category": {
+          "slug": "lang.scripting",
+          "name": "Programming Languages > Scripting and web languages"
+         },
+         "required": true,
+         "in_title": false
+        },
+        {
+         "slug": "go",
+         "name": "Go",
+         "category": {
+          "slug": "lang.general",
+          "name": "Programming Languages > General-purpose languages"
+         },
+         "required": true,
+         "in_title": false
+        },
+        {
+         "slug": "github",
+         "name": "GitHub",
+         "category": {
+          "slug": "devops.vcs",
+          "name": "DevOps and Developer Platforms > Version control and code hosting"
+         },
+         "required": true,
+         "in_title": false
+        },
+        {
+         "slug": "node-js",
+         "name": "Node.js",
+         "category": {
+          "slug": "backend.runtimes",
+          "name": "Backend Development > Runtimes and platforms"
+         },
+         "required": true,
+         "in_title": false
+        },
+        {
+         "slug": "angular",
+         "name": "Angular",
+         "category": {
+          "slug": "web.frontend_frameworks",
+          "name": "Web Development > Frontend frameworks"
+         },
+         "required": true,
+         "in_title": false
+        },
+        {
+         "slug": "react",
+         "name": "React",
+         "category": {
+          "slug": "web.frontend_frameworks",
+          "name": "Web Development > Frontend frameworks"
+         },
+         "required": true,
+         "in_title": false
+        },
+        {
+         "slug": "linux",
+         "name": "Linux",
+         "category": {
+          "slug": "os.server_desktop",
+          "name": "Operating Systems and End-User Computing > Desktop and server operating systems"
+         },
+         "required": false,
+         "in_title": false
+        },
+        {
+         "slug": "elasticsearch",
+         "name": "Elasticsearch",
+         "category": {
+          "slug": "db.search",
+          "name": "Databases and Storage > Search engines"
+         },
+         "required": false,
+         "in_title": false
+        },
+        {
+         "slug": "aws",
+         "name": "Amazon Web Services",
+         "category": {
+          "slug": "cloud.providers",
+          "name": "Cloud and Infrastructure > Cloud platforms"
+         },
+         "required": false,
+         "in_title": false
+        },
+        {
+         "slug": "ssh",
+         "name": "Secure Shell",
+         "category": {
+          "slug": "sec.protocols",
+          "name": "Security > Security protocols and standards"
+         },
+         "required": false,
+         "in_title": false
+        }
+       ],
+       "salary_annual": {
+        "min": 39900,
+        "max": 79900,
+        "currency": "USD"
+       }
+      }
+     ],
+     "total_count": 4,
+     "company_count": 2,
+     "page": 1,
+     "limit": 3,
+     "total_pages": 2,
+     "next_cursor": "c1.eyJwIjoyLCJoIjoiZGViYjYwZjZiNDNhMmMxOCIsInQiOjE3OTc0ODUyNzc4MTV9",
+     "title_fallback": null,
+     "keyword_fallback": null
+    },
+    "records": 3,
+    "upstreamStatus": 200
+   }
+  ],
+  "creditsCost": 6
+ }
+}

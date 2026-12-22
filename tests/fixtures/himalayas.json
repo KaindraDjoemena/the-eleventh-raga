@@ -1,0 +1,141 @@
+{
+ "comments": "Search results come 20 to a page. Pass ?page=2, ?page=3 and so on for more; there is no cursor on search. Cursor pagination (nextCursor) is only on /jobs/api, the browse feed. 13/03/2026: The API has been updated to include the companySlug field in the response.",
+ "updatedAt": 1797181152,
+ "offset": 0,
+ "limit": 20,
+ "totalCount": 1280,
+ "jobs": [
+  {
+   "title": "Intern",
+   "excerpt": "Mendelia is a YC backed startup helping medical practices manage prior authorizations from start to finish.",
+   "companyName": "Mendelia",
+   "companySlug": "mendelia",
+   "companyLogo": "https://cdn-images.himalayas.app/el6vt9vwvjhinb987mk0eszyxbnw",
+   "employmentType": "Intern",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Entry-level"
+   ],
+   "currency": "USD",
+   "locationRestrictions": [
+    "United States"
+   ],
+   "timezoneRestrictions": [
+    -10,
+    -9,
+    -8,
+    -7,
+    -6,
+    -5,
+    14
+   ],
+   "categories": [
+    "Healthcare",
+    "Business-Intern",
+    "Startup-Intern",
+    "Intern",
+    "INTERNS",
+    "Internship",
+    "Student-Intern",
+    "College-Intern",
+    "Intern-Program",
+    "Undergraduate-Intern",
+    "Summer-Intern",
+    "Entry-Level-Intern",
+    "Operations"
+   ],
+   "parentCategories": [
+    "Operations"
+   ],
+   "description": "<p><a href=\"https://himalayas.app/companies/mendelia\">Mendelia</a> is a YC backed startup helping medical practices manage prior authorizations from start to finish. </p><p>We\u2019re looking for an intern who wants to work closely with the founders and take ownership of real projects. This is a generalist role: depending on your strengths and interests, you could help improve our operations, research new markets, support customer onboarding, or build tools that make our team more effective.</p><h3>What you\u2019ll do</h3><ul>\n<li><p>Work with the founders on projects across operations, product, and growth.</p></li>\n<li><p>Learn how prior authorizations work and identify ways to make the process faster and easier for practices.</p></li>\n<li><p>Research potential customers, specialties, and payer workflows.</p></li>\n<li><p>Help onboard practices and turn their feedback into practical improvements.</p></li>\n<li><p>Build and maintain simple processes, analyses, and internal tools as we grow.</p></li>\n</ul><h3>What we\u2019re looking for</h3><ul>\n<li><p>You\u2019re curious, resourceful, and comfortable figuring things out as you go.</p></li>\n<li><p>You communicate clearly and follow through on details.</p></li>\n<li><p>You enjoy working directly with people and solving problems.</p></li>\n<li><p>You\u2019re interested in healthcare, startups, AI, or some combination of the three.</p></li>\n<li><p>You can handle sensitive information with care and professionalism.</p></li>\n</ul><p>You don\u2019t need prior healthcare experience. We care more about how quickly you learn and how much ownership you\u2019re willing to take.</p><h3>Why <a href=\"https://himalayas.app/companies/mendelia\">Mendelia</a>\n</h3><p>You\u2019ll see how an early-stage company is built, work on problems that matter to medical practices and patients, and have the chance to make a visible impact from day one.</p><p>Originally posted on <a href=\"https://himalayas.app\">Himalayas</a></p>",
+   "pubDate": 1796576800,
+   "expiryDate": 1801760800,
+   "applicationLink": "https://himalayas.app/companies/mendelia/jobs/intern?utm_source=api",
+   "guid": "https://himalayas.app/companies/mendelia/jobs/intern"
+  },
+  {
+   "title": "Business Development Intern",
+   "excerpt": "Job Description: Join as afull-time Business Development Intern (9 months).",
+   "companyName": "IN-VR",
+   "companySlug": "in-vr",
+   "companyLogo": "https://cdn-images.himalayas.app/8tdrxw0m0a3flyos3bvda3r9pd4q",
+   "employmentType": "Intern",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Entry-level"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "Brazil"
+   ],
+   "timezoneRestrictions": [
+    -5,
+    -4,
+    -3,
+    -2
+   ],
+   "categories": [
+    "Business-Development-Representative",
+    "Sales",
+    "Business-Development",
+    "Sales-And-Business-Development"
+   ],
+   "parentCategories": [
+    "Sales"
+   ],
+   "description": "<h3>Job Description:</h3><p>Join as a<strong>full-time  Business Development Intern (9 months).  </strong></p><p>Our company is seeking a Business Development Intern to join our LatAm team. As an intern, you will be responsible for supporting our sales and business development efforts by conducting market research, identifying potential clients, and assisting with the development of sales proposals. You will also assist with creating and delivering presentations, booking and attending client meetings, and tracking sales data. </p><p>Join a fun and flexible workplace where you'll enhance your skills and build a solid professional foundation.</p><h3>What You'll Do</h3><ul>\n<li>Conduct phone market research to identify potential clients and new business opportunities</li>\n<li>Assist with the development of sales proposals and presentations</li>\n<li>Book and attend client meetings and provide support to the sales team</li>\n<li>Assist with ad-hoc projects related to sales and business development</li>\n<li>Cold-calling potential prospects</li>\n</ul><h3>What we're looking for:</h3><ul>\n<li>Energetic, articulate, self-started and motivated students or Bachelor\u2019s degree in Business, Communications, Marketing, International Relations, Tourism, Journalism with the right attitude and aptitude to succeed in a fast-paced business, or recent graduates with a passion for the Energy and Economics sectors</li>\n<li>Ambitious, results-driven, competitive, self-starter;</li>\n<li>Comfortable making cold-calls to high-level executives</li>\n<li>Excellent communication and presentation skills</li>\n<li>Demonstrated interest in sales and business development</li>\n<li>Fluent in both written and spoken <strong>English and Portuguese; Spanish is also a plus</strong>\n</li>\n<li>Interested in the area of Energy and/ or Oil and Gas</li>\n</ul><ul>\n<li>Excellent adaptability to an international environment with a wide exposure to various cultures and customs;</li>\n<li>Excellent project and stakeholder management skills</li>\n<li>A highly independent and vivacious personality;</li>\n<li>Excellent personal and professional presentation;</li>\n<li>Excellent with meeting demanding deadlines and working in a quickly paced environment</li>\n</ul><p>A career at <a href=\"https://himalayas.app/companies/in-vr\">IN-VR</a> is defined by you. We give you the freedom and the skills to write your own success story. Whatever avenue you go down, you'll gain priceless learning experiences and be supported to do your best work.</p><p><strong>Remote work:</strong><br>We are a remote company which means everyone works from their home or their own office. We look for individuals that are self-starters, disciplined and can manage their own time. We want to empower our team members and set them up for success. </p><p><strong>ABOUT <a href=\"https://himalayas.app/companies/in-vr\">IN-VR</a></strong><br>A leading global energy investment platform for emerging markets. Our vision is to democratise investments to the emerging markets, enabling an energy efficient and sustainable future for all.<br><br>We believe the only way to achieve this is by breaking down barriers and connecting Technologies, Funds and Governments together. We help Governments in emerging nations attract the funds and technologies they need; and companies from all over the world to safely invest in unfamiliar markets for them.<br><br>Founded in 2017, <a href=\"https://himalayas.app/companies/in-vr\">IN-VR</a> has managed within a few years to be one of the leading investment platforms globally, while <a href=\"https://himalayas.app/companies/in-vr\">IN-VR</a>\u2019s team has influenced billions of FDIs in Africa, LATAM and South East Asia.</p><p><a href=\"https://himalayas.app/companies/in-vr\">IN-VR</a> is a high growth consultancy that advises and connects Governments, Investors and key companies around the world, connecting the Energy industry globally.</p><p>Founded in 2017 and headquartered in London, <a href=\"https://himalayas.app/companies/in-vr\">IN-VR</a> has presence in Athens, Buenos Aires, Rio de Janeiro, Madrid, Lisbon and Jakarta and works closely with more than 45 international governments and institutions around the world.<br><br>We believe in working remotely and finding exceptional individuals all around the world to help us accomplish incredible things.<br><br>You can read more about us here: https//in-vr.co</p><p>Originally posted on <a href=\"https://himalayas.app\">Himalayas</a></p>",
+   "pubDate": 1795106590,
+   "expiryDate": 1799753202,
+   "applicationLink": "https://himalayas.app/companies/in-vr/jobs/business-development-intern-5706658965?utm_source=api",
+   "guid": "https://himalayas.app/companies/in-vr/jobs/business-development-intern-5706658965"
+  },
+  {
+   "title": "India Intern",
+   "excerpt": "Who We Are BowerGroupAsia (BGA) is the premier strategic affairs and public policy firm supporting the world\u2019s leading multinational companies in the Indo-Pacific region and Africa.",
+   "companyName": "BowerGroupAsia",
+   "companySlug": "bowergroupasia",
+   "companyLogo": "https://cdn-images.himalayas.app/sbrwyfry6dap2g71gjoazfvoo61j",
+   "employmentType": "Intern",
+   "minSalary": 25000,
+   "maxSalary": 25000,
+   "salaryPeriod": "monthly",
+   "seniority": [
+    "Entry-level"
+   ],
+   "currency": "INR",
+   "locationRestrictions": [
+    "India"
+   ],
+   "timezoneRestrictions": [
+    5.5
+   ],
+   "categories": [
+    "Intern",
+    "Business-Intelligence-Analyst",
+    "INTERNS",
+    "Internship",
+    "Student-Intern",
+    "College-Intern",
+    "Summer-Intern",
+    "Undergraduate-Intern",
+    "Overseas-Internship",
+    "Startup-Intern",
+    "Short-Term-Intern",
+    "Research",
+    "Policy-Research"
+   ],
+   "parentCategories": [
+    "Data Science"
+   ],
+   "description": "<h3>Who We Are</h3><p><a href=\"https://himalayas.app/companies/bowergroupasia\">BowerGroupAsia</a> (BGA) is the premier strategic affairs and public policy firm supporting the world\u2019s leading multinational companies in the Indo-Pacific region and Africa. With a presence in over 30 countries, BGA staff provide bespoke services to clients across the region. We seek a talented, highly motivated intern to be a part of our India team.</p><p>The candidate should be motivated to help the world\u2019s premier companies understand India, and support our team in considering the ideas and capabilities of top-tier companies that want to invest in India.</p><h3>Position Responsibilities</h3><ul>\n<li>Provide research support for BGA India relating to politics, economics, policy, regulatory, international trade, strategic communications, and business intelligence.</li>\n<li>Prepare and edit articles, briefings, profiles, presentations, memos, research papers, event handbooks, and other materials.</li>\n<li>Aid in the development of country-specific news updates.</li>\n<li>Monitor relevant news items for sector-specific developments.</li>\n<li>Assist with data input and other administrative tasks.</li>\n<li>Other duties as required.</li>\n</ul><h3>Job Requirements</h3><p>We seek a collegial, highly motivated self-starter who intrinsically understands and values the importance of people and relationships to business success and growth. The ideal candidate should be proactive and understand how to effectively investigate, analyze, and convey critical insights and information on India's business policy environment and political economy in clear and succinct language. </p><h3>Qualifications include: </h3><ul>\n<li>Education: Applicants must have completed a Bachelor\u2019s degree prior to applying; candidates currently pursuing a Bachelor\u2019s degree are not eligible.</li>\n<li>Work Experience: At least one year of relevant experience in government, multinational corporation, journalism, and/or consulting is preferred.</li>\n<li>Duration: Six-month internship</li>\n<li>Demonstrated experience in or passion for research and writing is strongly preferred.</li>\n<li>Strong editing and verbal communication skills in fluent English are required. Knowledge of one or more Indian languages is a plus.</li>\n<li>Tracking of policy, regulatory, and business developments in key economic sectors, including infrastructure, manufacturing, technology, healthcare and pharmaceuticals, energy, and/or finance.</li>\n<li>Proficiency in Microsoft 365 and an ability to learn and adapt to new technology.</li>\n<li>High-performing interns may be considered for full-time employment with BGA India upon completion of their internship, subject to BGA\u2019s requirements.</li>\n</ul><p>NOTE: When you apply for a position through our website, you consent to provide personal information to <a href=\"https://himalayas.app/companies/bowergroupasia\">BowerGroupAsia</a> to process such information in order to properly evaluate your potential employment. Such personal information may include, but is not limited to, your name, email address, date of birth, qualifications, experience, employment history and skills.</p><p>The security of your personal information is important to us, but please remember that no method of transmission over the internet or method of electronic storage is 100% secure. While <a href=\"https://himalayas.app/companies/bowergroupasia\">BowerGroupAsia</a> strives to use acceptable means to protect your personal information, we cannot guarantee its absolute security. <a href=\"https://himalayas.app/companies/bowergroupasia\">BowerGroupAsia</a> takes all appropriate measures consistent with applicable privacy and data security laws and regulations to protect personal information.</p><p>By submitting your information for a position with <a href=\"https://himalayas.app/companies/bowergroupasia\">BowerGroupAsia</a>, you consent for <a href=\"https://himalayas.app/companies/bowergroupasia\">BowerGroupAsia</a> to share your personal information with limited third parties, including hiring personnel with authorized access, and third-party service providers appointed by and acting on behalf of <a href=\"https://himalayas.app/companies/bowergroupasia\">BowerGroupAsia</a>. This includes personal information that will be available to third party companies that provide <a href=\"https://himalayas.app/companies/bowergroupasia\">BowerGroupAsia</a> with employee applicant selection services.</p>Salary: INR 25,000 Stipend<p>Originally posted on <a href=\"https://himalayas.app\">Himalayas</a></p>",
+   "pubDate": 1795825590,
+   "expiryDate": 1798039733,
+   "applicationLink": "https://himalayas.app/companies/bowergroupasia/jobs/india-intern?utm_source=api",
+   "guid": "https://himalayas.app/companies/bowergroupasia/jobs/india-intern"
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+[project]
+name = "intern"
+version = "0.1.0"
+description = "Autonomous internship search -> apply pipeline"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "KaindraDjoemena" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "google-genai>=3.9.0",
+    "httpx>=0.29.0",
+    "markdown>=3.11.4",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.4",
+    "textual>=8.2.8",
+    "typer>=0.29.3",
+]
+
+[project.scripts]
+intern = "intern.cli:app"
+intern-dash = "intern.dash:main"
+
+[project.optional-dependencies]
+submit = [
+    "playwright>=1.66.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -1,0 +1,100 @@
+# Pipeline settings. Edit freely. Secrets go in .env, not here.
+
+# Title must match one of these (case-insensitive regex words) to count as an internship.
+intern_patterns:
+  - intern
+  - interns
+  - internship
+  - internships
+  - co-op
+  - coop
+  - trainee
+  - apprentice
+  - apprenticeship
+  - magang          # Indonesian
+  - werkstudent
+  - working student
+  - praktikum
+  - placement student
+
+# Role families. A posting is kept if its title, tags or category match any keyword.
+roles:
+  swe: [software, developer, engineer, engineering, backend, back-end, frontend, front-end,
+        full stack, fullstack, full-stack, web, mobile, android, ios, devops, cloud, platform,
+        infrastructure, sre, programmer, python, java, golang, rust, typescript, c++, systems,
+        technology, information technology, security, cybersecurity, qa, automation]
+  gamedev: [game, games, gameplay, unity, unreal, godot, roblox, luau, level design,
+            technical artist, game engine, physics engine, indie game, multiplayer]
+  data_ml: [data, machine learning, ml, ai, artificial intelligence, deep learning, nlp,
+            computer vision, research, research scientist, analytics, llm, mlops, quant,
+            quantitative, statistics]
+  gis: [gis, geospatial, remote sensing, mapping, cartograph, spatial, geoinformatics, surveying]
+  graphics: [graphics, rendering, renderer, shader, shaders, gpu, vulkan, opengl, directx, dx12,
+             metal, webgpu, webgl, glsl, hlsl, ray tracing, raytracing, 3d, cuda, xr, vr, ar,
+             simulation, vfx, procedural, blender, computer graphics, animation]
+  iot: [iot, embedded, firmware, hardware, robot, robotics, electronics, fpga, microcontroller,
+        mechatronics, autonomy, autonomous]
+
+# Titles with these words are dropped even if a role keyword matches.
+exclude_title: [marketing, sales, accounting, finance intern, legal, hr, human resources,
+                recruiting, recruiter, customer success, copywriter, social media, paralegal]
+
+# Companies to never show (case-insensitive exact name).
+blocklist_companies: []
+
+# Region tags: id, sea, asia, us-eu, remote-global, remote-asia, remote-restricted, other.
+# They rank jobs for scoring (see region_priority).
+only_remote_outside_id: true # drop remote=false jobs outside Indonesia before LLM scoring
+regions_exclude: []          # e.g. [us-eu] to drop postings that are ONLY us-eu
+region_priority: [remote-global, remote-asia, id, sea, asia, remote-restricted, other, us-eu]
+remote_foreign_bonus: 10     # added to the LLM score for remote roles open outside Indonesia
+
+sources:
+  remotive:   {enabled: true, queries: [intern, internship]}
+  arbeitnow:  {enabled: true, pages: 3}
+  himalayas:  {enabled: true, queries: [intern, internship]}
+  jobicy:     {enabled: true, count: 50, tags: [intern, internship]}
+  remoteok:   {enabled: true}
+  wwr:        {enabled: true}
+  gmail:      {enabled: true, label: job-alerts, days: 14, max_emails: 40, extract_model: gemini-4-hydrogen-low}
+  simplify:   {enabled: true, repos: [SimplifyJobs/Summer2027-Internships]}
+  ats:        {enabled: true}   # polls every company in the companies table (auto-discovered + seeds)
+  adzuna:     {enabled: true, countries: [gb, us, sg, de, nl, au, ca, in], max_days_old: 30}
+  jooble:
+    enabled: true
+    delay_seconds: 1.2
+    locations: [Indonesia, Remote]
+    keywords: [game developer intern, computer graphics intern, software intern,
+               machine learning intern, embedded intern, magang IT]
+  firecrawl:   # Hirebase via Firecrawl Alexandria. Needs FIRECRAWL_API_KEY (1,000 free credits/mo).
+    enabled: true
+    min_interval_hours: 24   # Alexandria costs ~2 credits per job returned
+    days_ago: 14
+    limit: 5                 # 3 queries x 5 jobs x 2 credits = ~30 credits/run (~900/mo daily)
+    queries:
+      - name: remote-gamedev-graphics
+        job_titles: [Game Developer Intern, Graphics Engineer Intern, Rendering Intern, Technical Artist Intern, 3D Graphics Intern]
+        location_types: [Remote]
+      - name: remote-swe-ai-systems
+        job_titles: [Software Engineer Intern, AI Engineer Intern, Machine Learning Intern, Systems Engineer Intern, Embedded Systems Intern, GIS Intern]
+        location_types: [Remote]
+      - name: indonesia-internships
+        job_titles: [Software Engineer Intern, Game Developer Intern, AI Intern, Data Intern, Magang]
+        geo_locations:
+          - country: Indonesia
+
+# Seed companies for the ATS poller (Indonesia + game dev / graphics / 3D / GIS).
+# Auto-discovery adds more on every fetch.
+seed_companies:
+  greenhouse: [xendit, flip, roblox, riotgames, epicgames, bungie, scopely, 2k, naughtydog, figma, foundry]
+  lever: [crytek]
+  smartrecruiters: [ubisoft2]
+  ashby: [flip, supercell, take2, mapbox, thatgamecompany, hoyoverse, poki, lumaai, meshy, worldlabs, odyssey]
+
+scoring:
+  min_score_to_tailor: 65
+  max_per_run: 40            # jobs scored per `intern score` run
+  batch_size: 8              # postings per LLM call (saves startup & quota overhead)
+  delay_seconds: 1           # pause between LLM calls
+
+follow_up_days: 10           # `intern stats` lists applications older than this with no reply

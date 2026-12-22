@@ -1,0 +1,51 @@
+/* Layout for intern-dash. Colors come from the active Textual theme. */
+
+TabbedContent { height: 1fr; }
+TabPane { padding: 0; }
+
+/* Overview */
+#kpis { height: 5; margin-bottom: 1; }
+.kpi {
+    width: 1fr; height: 5; margin-right: 1; padding: 0 1;
+    border: round $primary; text-align: center;
+}
+#overview-tables { height: 1fr; }
+#overview-tables > Vertical { width: 1fr; padding-right: 1; }
+.section { text-style: bold; color: $accent; }
+#actions { height: 3; dock: bottom; }
+#actions Button { margin-right: 1; }
+
+/* Split panes */
+.split { height: 1fr; }
+#review-table, #jobs-table { width: 45%; height: 100%; border: round $primary; }
+#review-detail, #jobs-detail { width: 55%; height: 100%; border: round $primary; padding: 0 1; }
+#rv-banner { height: auto; margin-bottom: 1; padding: 0 1; }
+#rv-meta { height: auto; margin-bottom: 1; }
+#rv-sub { height: 1fr; }
+#jobs-detail-body { height: auto; }
+
+/* Jobs filters */
+#filters { height: 3; }
+#filters Select { width: 22; }
+#f-min { width: 8; }
+#f-search { width: 1fr; }
+
+/* Tracker */
+#tracker-table { height: 1fr; border: round $primary; }
+#tracker-detail { height: 8; border: round $primary; padding: 0 1; }
+
+/* Log drawer */
+#log { height: 10; border: round $secondary; }
+
+/* Modals */
+ModalScreen { align: center middle; }
+.dialog {
+    width: 60; height: auto; max-height: 80%;
+    border: thick $primary; background: $surface; padding: 1 2;
+}
+.dialog.wide { width: 90%; height: 80%; }
+.dialog-text { margin-bottom: 1; }
+.dialog-buttons { height: 3; align-horizontal: right; }
+.dialog-buttons Button { margin-left: 1; }
+#status-list { height: auto; max-height: 14; }
+#notes-area { height: 1fr; }

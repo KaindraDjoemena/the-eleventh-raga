@@ -1,0 +1,482 @@
+"""Offline tests: adapters parse saved API responses, filter and store behave."""
+
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from intern import sources
+from intern.core import Job, connect, load_config
+from intern.filter import Filter
+from intern.pipeline import store
+from intern.render import doc_stem, find_upload
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def fake_client(name: str) -> httpx.Client:
+    if name == "wwr":
+        xml_text = (FIX / "wwr.xml").read_text()
+        return httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, text=xml_text)))
+    payload = json.loads((FIX / f"{name}.json").read_text())
+    if name == "arbeitnow":
+        payload["links"] = {"next": None}
+    return httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload)))
+
+
+@pytest.mark.parametrize("name", ["remotive", "arbeitnow", "himalayas", "jobicy", "remoteok", "wwr", "simplify"])
+def test_keyword_sources_parse(name):
+    cfg = {"queries": ["intern"], "tags": ["intern"], "pages": 1, "repos": ["x/y"]}
+    jobs = sources.KEYWORD_SOURCES[name](fake_client(name), cfg)
+    assert jobs and all(j.title and j.company and j.url for j in jobs)
+
+
+@pytest.mark.parametrize("name,slug", [("greenhouse", "discord"), ("lever", "palantir"), ("ashby", "ramp")])
+def test_ats_parse(name, slug):
+    jobs = sources.ATS[name](fake_client(name), slug)
+    assert jobs and all(j.title and j.url and j.source == name for j in jobs)
+
+
+def test_keyed_sources_skip_without_keys(monkeypatch):
+    for k in ["ADZUNA_APP_ID", "ADZUNA_APP_KEY", "JOOBLE_API_KEY"]:
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(sources.SkipSource):
+        sources.adzuna(None, {})
+    with pytest.raises(sources.SkipSource):
+        sources.jooble(None, {})
+
+
+def test_discover():
+    text = ("apply at https://job-boards.greenhouse.io/bracebridgecapital/jobs/474 or "
+            "https://jobs.lever.co/palantir/abc and https://jobs.ashbyhq.com/Ramp/123 "
+            "https://boards.greenhouse.io/embed/job_board?for=figma")
+    assert sources.discover(text) == {("greenhouse", "bracebridgecapital"), ("lever", "palantir"),
+                                      ("ashby", "ramp"), ("greenhouse", "figma")}
+
+
+def J(title, location="", remote=True, tags=(), company="Acme"):
+    return Job(source="t", title=title, company=company, url="u", location=location, remote=remote, tags=list(tags))
+
+
+@pytest.fixture
+def flt():
+    return Filter(load_config())
+
+
+@pytest.mark.parametrize("title,keep,role", [
+    ("Software Engineering Intern", True, "swe"),
+    ("Game Developer Internship (Unity)", True, "gamedev"),
+    ("Machine Learning Intern", True, "data_ml"),
+    ("GIS Analyst Intern", True, "gis"),
+    ("Graphics Rendering Intern", True, "graphics"),
+    ("Embedded Firmware Co-op", True, "iot"),
+    ("Magang Backend Developer", True, "swe"),
+    ("Senior Software Engineer", False, None),
+    ("Internal Tools Engineer", False, None),
+    ("Marketing Intern", False, None),
+    ("Sales Engineer Intern", False, None),
+])
+def test_filter(flt, title, keep, role):
+    ok, reason, roles, _ = flt.check(J(title))
+    assert ok == keep, reason
+    if role:
+        assert role in roles
+
+
+@pytest.mark.parametrize("location,remote,expected", [
+    ("Jakarta, Indonesia", False, "id"),
+    ("Singapore", False, "sea"),
+    ("San Jose, CA", False, "us-eu"),
+    ("Berlin", False, "us-eu"),
+    ("Worldwide", True, "remote-global"),
+    ("Remote", True, "remote-global"),
+    ("Remote in USA", True, "remote-restricted"),
+    ("Remote (India)", True, "remote-asia"),
+    ("NYC", False, "us-eu"),
+    ("Tokyo", False, "asia"),
+])
+def test_regions(flt, location, remote, expected):
+    assert expected in flt.regions(J("x", location, remote))
+
+
+def test_only_remote_outside_id(flt):
+    assert flt.check(J("Software Intern", "Jakarta, Indonesia", remote=False))[0] is True
+    assert flt.check(J("Software Intern", "Worldwide", remote=True))[0] is True
+    ok, reason, _, _ = flt.check(J("Software Intern", "San Jose, CA", remote=False))
+    assert ok is False and "outside Indonesia" in reason
+
+
+def test_store_dedupes_and_records_companies(tmp_path, flt):
+    db = connect(tmp_path / "t.db")
+    jobs = [J("Software Intern"), J("Software Intern"), J("Marketing Intern", company="B")]
+    jobs[0].url = "https://jobs.lever.co/acme/1"
+    c = store(db, jobs, flt, "test")
+    assert c == {"seen": 3, "new": 2, "matched": 1}
+    assert db.execute("SELECT slug FROM companies").fetchone()[0] == "acme"
+    assert store(db, jobs, flt, "test")["new"] == 0
+
+
+def test_score_bonus_and_ineligible_cap(tmp_path, flt, monkeypatch):
+    from intern import llm, pipeline
+    db = connect(tmp_path / "t.db")
+    store(db, [
+        J("Software Intern", location="Worldwide", remote=True, company="GlobalCo"),
+        J("Data Intern", location="Remote (United States)", remote=True, company="USOnlyCo"),
+    ], flt, "test")
+
+    monkeypatch.setattr(pipeline, "load_profile", lambda: {"name": "Test"})
+    monkeypatch.setattr(pipeline.time, "sleep", lambda _: None)
+
+    def fake_batch(jobs, profile, model=None, backend=None, system_prompt=None):
+        out = {}
+        for job in jobs:
+            if job["company"] == "GlobalCo":
+                out[job["id"]] = llm.Score(score=80, eligible=True, eligibility_notes="ok",
+                                           remote_open_to_candidate=True, matched_skills=["Python"],
+                                           gaps=[], red_flags=[], summary="Good remote fit.")
+            else:
+                out[job["id"]] = llm.Score(score=75, eligible=False, eligibility_notes="US work auth required",
+                                           remote_open_to_candidate=False, matched_skills=[],
+                                           gaps=["US auth"], red_flags=[], summary="Ineligible.")
+        return out, llm.CallMeta(backend="agy", model="test", duration_seconds=1.0, total_tokens=100)
+
+    monkeypatch.setattr(llm, "score_batch", fake_batch)
+    assert pipeline.score(db, limit=10, log=lambda *_: None) == 2
+    rows = {r["company"]: r["score"] for r in db.execute("SELECT company, score FROM jobs")}
+    assert rows["GlobalCo"] == 90  # 80 + 10 remote_foreign_bonus
+    assert rows["USOnlyCo"] == 20  # capped when ineligible
+
+
+def test_ask_agy_and_claude_parse(monkeypatch):
+    import subprocess
+    from intern import llm
+
+    clipped = llm._clip("HEAD " + ("x" * 5000) + " based anywhere in the U.S.", 500)
+    assert "HEAD" in clipped and "based anywhere in the U.S." in clipped
+
+    monkeypatch.setattr(llm.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "agy":
+            out = json.dumps({
+                "conversation_id": "c1", "status": "SUCCESS",
+                "duration_seconds": 3.2,
+                "structured_output": {"unsupported_claims": ["Invented NASA"]},
+                "usage": {"input_tokens": 100, "output_tokens": 20, "thinking_tokens": 5, "total_tokens": 120},
+            })
+        else:
+            out = json.dumps({
+                "session_id": "s1", "is_error": False, "duration_ms": 2100,
+                "structured_output": {"unsupported_claims": []},
+                "usage": {"input_tokens": 80, "output_tokens": 15},
+            })
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(llm.subprocess, "run", fake_run)
+    res, meta = llm.ask_agy("hi", llm.FactCheck, "gemini-4-hydrogen-low")
+    assert res.unsupported_claims == ["Invented NASA"]
+    assert meta.total_tokens == 120 and meta.duration_seconds == 3.2
+
+    res2, meta2 = llm.ask_claude("hi", llm.FactCheck)
+    assert res2.unsupported_claims == []
+    assert meta2.backend == "claude" and meta2.total_tokens == 95
+
+
+def test_error_function_and_optimizer_loop(tmp_path, flt, monkeypatch):
+    from intern import llm, optimize
+    db = connect(tmp_path / "t.db")
+    for idx in range(6):
+        j = J(f"Software Intern {idx}", location="Worldwide" if idx % 2 == 0 else "Jakarta, Indonesia",
+              remote=(idx % 2 == 0), company=f"Co{idx}")
+        j.description = "A detailed real internship description " * 20
+        store(db, [j], flt, "test")
+
+    bpath = tmp_path / "bench.json"
+    items = optimize.sample_bench_set(db, n_real=4, out_path=bpath, seed=1)
+    assert len(items) == 4 + len(optimize.SYNTHETIC_JOBS)
+    assert any(x["split"] == "train" for x in items) and any(x["split"] == "val" for x in items)
+
+    # Label all items deterministically.
+    for x in items:
+        want = "yes" if x["remote"] and x["id"] != -2 else "no"
+        x["truth"] = {"want": want, "eligible": want == "yes", "why": "test label", "source": "human"}
+    optimize.save_bench_set(items, bpath)
+
+    # Verify error penalty weights: Yes FN > No FP.
+    s_low = llm.Score(score=30, eligible=True, eligibility_notes="", remote_open_to_candidate=True,
+                      matched_skills=[], gaps=[], red_flags=[], summary="")
+    assert optimize.job_error({"want": "yes", "eligible": True}, s_low, 30) > 1.0
+    assert optimize.job_error({"want": "yes", "eligible": True}, s_low, 85) == 0.0
+
+    # Mock optimizer loop: iter 0 has errors, iter 1 improves prompt to 0 error and stops early!
+    monkeypatch.setattr(optimize, "BENCH_DIR", tmp_path)
+    monkeypatch.setattr(optimize, "load_profile", lambda: {"name": "Alex"})
+    monkeypatch.setattr(optimize, "load_score_prompt", lambda p=None: "Initial prompt.")
+
+    def fake_score_batch(jobs, profile, model=None, backend=None, system_prompt=None):
+        improved = "STRICT RULE" in (system_prompt or "")
+        out = {}
+        for j in jobs:
+            truth = j["truth"]
+            if improved:
+                sc = 85 if truth["want"] == "yes" else 10
+                el = truth["eligible"]
+            else:
+                sc = 50  # wrong band for both yes and no
+                el = True
+            out[j["id"]] = llm.Score(score=sc, eligible=el, eligibility_notes="n",
+                                     remote_open_to_candidate=False, matched_skills=[],
+                                     gaps=[], red_flags=[], summary="s")
+        return out, llm.CallMeta(backend=backend or "agy", model=model or "m", duration_seconds=0.5, total_tokens=50)
+
+    def fake_ask(prompt, schema, **kwargs):
+        return optimize.PromptUpdate(
+            diagnosis="Initial prompt scored everything 50.",
+            changes_made=["Added STRICT RULE for calibration and eligibility."],
+            reasoning="Clearer bands reduce error.",
+            new_system_prompt="Initial prompt.\nSTRICT RULE: calibrate strictly.",
+        ), llm.CallMeta(backend="claude", model="claude", duration_seconds=1.0, total_tokens=80)
+
+    monkeypatch.setattr(llm, "score_batch", fake_score_batch)
+    monkeypatch.setattr(llm, "ask", fake_ask)
+
+    run_dir = optimize.optimize_prompt(bpath, model="gemini-4-hydrogen-medium", optimizer="claude",
+                                       iters=3, batch_size=10, claude_ref=False, log=lambda *_: None)
+    assert (run_dir / "summary.md").exists()
+    assert (run_dir / "best_prompt.txt").exists()
+    assert "STRICT RULE" in (run_dir / "best_prompt.txt").read_text()
+    assert (run_dir / "iter_01" / "optimizer_reasoning.md").exists()
+    assert (run_dir / "iter_01" / "prompt.diff").exists()
+    assert (run_dir / "iter_01" / "prompt.html").exists()
+
+
+def test_pareto_front_merge_and_review_import(tmp_path, flt):
+    from intern import optimize
+    from intern.core import update_job
+
+    # Candidate 0: high recall, weak eligibility. Candidate 1: high eligibility, weak recall.
+    # Candidate 2: dominated by Candidate 0.
+    archive = [
+        {"iter": 0, "prompt": "p0", "train": {"yes_recall": 1.0, "no_reject": 0.6, "elig_acc": 0.5, "mean_error": 0.4}},
+        {"iter": 1, "prompt": "p1", "train": {"yes_recall": 0.5, "no_reject": 1.0, "elig_acc": 1.0, "mean_error": 0.4}},
+        {"iter": 2, "prompt": "p2", "train": {"yes_recall": 0.8, "no_reject": 0.5, "elig_acc": 0.5, "mean_error": 0.6}},
+    ]
+    front = optimize.pareto_front(archive)
+    assert {c["iter"] for c in front} == {0, 1}
+    op, pa, pb = optimize._select_next_parents(archive, set(), {})
+    assert op == "merge" and {pa["iter"], pb["iter"]} == {0, 1}
+
+    # Test importing real `intern review` decisions without overwriting manual survey labels.
+    db = connect(tmp_path / "t.db")
+    store(db, [J("Software Intern", company="A"), J("Data Intern", company="B")], flt, "test")
+    ids = [r["id"] for r in db.execute("SELECT id FROM jobs ORDER BY id")]
+    update_job(db, ids[0], status="applied")
+    update_job(db, ids[1], status="skipped")
+
+    bpath = tmp_path / "bench.json"
+    assert optimize.import_reviews(db, bpath) == 2
+    loaded = {x["id"]: x["truth"] for x in optimize.load_bench_set(bpath)}
+    assert loaded[ids[0]]["want"] == "yes" and loaded[ids[0]]["source"] == "review"
+    assert loaded[ids[1]]["want"] == "no" and loaded[ids[1]]["source"] == "review"
+
+
+def test_gmail_parse_and_url_guard(tmp_path, monkeypatch):
+    from email.message import EmailMessage
+    from intern import gmail, llm
+
+    # Skips cleanly without credentials
+    monkeypatch.delenv("GMAIL_EMAIL", raising=False)
+    monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+    with pytest.raises(sources.SkipSource):
+        gmail.fetch_gmail(connect(tmp_path / "g.db"), {})
+
+    # Parses HTML alert email, keeping job links and stripping unsubscribe/social links
+    msg = EmailMessage()
+    msg["Message-ID"] = "<alert-1@linkedin.com>"
+    msg["From"] = "LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>"
+    msg["Subject"] = "Software Engineer Intern in Indonesia"
+    msg["Date"] = "Mon, 14 Dec 2026 08:00:00 +0700"
+    msg.add_alternative(
+        "<html><head><style>.x{color:red}</style></head><body>"
+        "<p><a href='https://www.linkedin.com/jobs/view/12345'>Backend Intern</a> — GoTo, Jakarta, Indonesia</p>"
+        "<p><a href='https://www.linkedin.com/unsubscribe?id=1'>Unsubscribe</a></p>"
+        "</body></html>",
+        subtype="html",
+    )
+    parsed = gmail.parse_email_bytes(msg.as_bytes())
+    assert "https://www.linkedin.com/jobs/view/12345" in parsed["urls"]
+    assert not any("unsubscribe" in u for u in parsed["urls"])
+
+    # Anti-hallucination URL check: keeps verbatim URL, drops invented URL
+    def fake_ask(prompt, schema, **kwargs):
+        return gmail.ExtractedJobs(jobs=[
+            gmail.ExtractedJob(title="Backend Intern", company="GoTo", location="Jakarta, Indonesia",
+                               remote=False, url="https://www.linkedin.com/jobs/view/12345", portal="linkedin"),
+            gmail.ExtractedJob(title="Fake Intern", company="Ghost", location="Remote",
+                               remote=True, url="https://evil.example/invented", portal="linkedin"),
+        ]), llm.CallMeta(backend="agy", model="test")
+
+    monkeypatch.setattr(llm, "ask", fake_ask)
+    jobs = gmail.extract_jobs_from_emails([parsed])
+    assert len(jobs) == 1
+    assert jobs[0].source == "gmail:linkedin" and jobs[0].company == "GoTo"
+
+
+def test_tailor_writes_docs_and_fact_check(tmp_path, flt, monkeypatch):
+    from intern import llm, pipeline, render
+    db = connect(tmp_path / "t.db")
+    store(db, [J("Game Developer Intern", location="Worldwide", remote=True, company="StudioX")], flt, "test")
+    job_id = db.execute("SELECT id FROM jobs").fetchone()["id"]
+
+    monkeypatch.setattr(pipeline, "APPS_DIR", tmp_path / "apps")
+    monkeypatch.setattr(pipeline, "load_profile", lambda: {"name": "Alex"})
+    monkeypatch.setattr(pipeline, "load_master_cv", lambda: "# Alex\n\n- Built a Godot game.")
+    monkeypatch.setattr(render, "to_pdf", lambda *_: False)
+    monkeypatch.setattr(llm, "tailor", lambda job, p, m, **_: llm.Draft(
+        cv_markdown="# Alex\n\n- Built a Godot game.",
+        cover_letter_markdown="Hello StudioX, I want to join.",
+        form_answers=[llm.QA(question="Availability", answer="June 2027")],
+    ))
+    monkeypatch.setattr(llm, "fact_check", lambda draft, p, m, **_: ["Claimed 5 years experience"])
+
+    pipeline.tailor(db, job_id, log=lambda *_: None)
+    row = db.execute("SELECT status, app_dir, notes FROM jobs WHERE id=?", (job_id,)).fetchone()
+    assert row["status"] == "drafted"
+    assert row["notes"] is None
+    assert pipeline.fact_issues(row["app_dir"]) == ["Claimed 5 years experience"]
+    out = Path(row["app_dir"])
+    stem = "Alex_GameDeveloperIntern_cv"
+    for fname in ["cv.md", "cover_letter.md", "form_answers.md", "job.md", "fact_check.md", "ats_check.md"]:
+        assert (out / fname).exists()
+    assert (out / f"{stem}.html").exists()
+    assert find_upload(out, "cv").stem == stem
+    assert find_upload(out, "cover_letter").stem.endswith("_cover_letter")
+    assert "Claimed 5 years experience" in (out / "fact_check.md").read_text()
+
+
+def test_ats_check_skills_and_jooble_429(tmp_path, monkeypatch):
+    from intern import ats_check
+
+    profile = {
+        "name": "Kaindra", "email": "k@example.com",
+        "skills": {
+            "languages": ["C", "C++", "Go", "Python"],
+            "graphics": ["OpenGL 4.6 (Direct State Access)", "GLSL"],
+            "backend": ["AWS EC2/S3", "PostgreSQL", "Docker & Compose"],
+            "notes": "Ignore prose notes",
+        },
+        "projects": [{"tech": ["C++17", "Godot", "CMake"]}],
+    }
+    skills = ats_check.extract_profile_skills(profile)
+    for expected in ("C++", "OpenGL", "AWS", "EC2", "S3", "PostgreSQL", "Godot", "CMake"):
+        assert expected in skills
+
+    # English verb 'go' must NOT match Go; 'Golang' or 'Go, Python' MUST match
+    assert ats_check.has_skill("You will go to the office and go beyond expectations.", "Go") is False
+    assert ats_check.has_skill("Backend services in Golang and PostgreSQL.", "Go") is True
+    assert ats_check.has_skill("Languages: Go, Python, C++", "Go") is True
+    assert ats_check.has_skill("We use C++ exclusively.", "C") is False
+    assert ats_check.has_skill("Strong C/C++ and OpenGL skills.", "C") is True
+
+    job = {
+        "title": "Graphics Programmer Intern",
+        "description": "Build shaders in C++, OpenGL, GLSL, and CMake. Docker experience is a plus. Go to our site.",
+        "score_json": json.dumps({"matched_skills": ["OpenGL", "deferred shading"], "gaps": ["Vulkan"]}),
+    }
+    cv_md = "# Kaindra\n\nSkills: C++, OpenGL, GLSL. Built deferred shading renderer."
+    res = ats_check.ats_check(job, profile, cv_md, tmp_path / "cv.html")
+    assert set(res["matched_skills"]) >= {"C++", "OpenGL", "GLSL"}
+    assert set(res["dropped_skills"]) == {"CMake", "Docker"}  # real profile skills omitted from CV
+    assert "Go" not in res["dropped_skills"]
+    assert res["true_gaps"] == ["Vulkan"]
+    report = ats_check.format_ats_report(res)
+    assert "CMake" in report and "Docker" in report and "Vulkan" in report
+
+    # Jooble stops cleanly on 429 and keeps jobs already fetched
+    monkeypatch.setenv("JOOBLE_API_KEY", "k")
+    n = {"calls": 0}
+
+    def handler(req):
+        n["calls"] += 1
+        if n["calls"] == 1:
+            return httpx.Response(200, json={"jobs": [{"title": "Game Intern", "company": "Studio", "link": "https://x.test/1", "location": "Remote"}]})
+        return httpx.Response(429, text="rate limited")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    got = sources.jooble(client, {"locations": ["Remote"], "keywords": ["a", "b", "c"], "delay_seconds": 0})
+    assert len(got) == 1 and got[0].title == "Game Intern" and n["calls"] == 2
+
+
+def test_digest_orders_by_region_priority(tmp_path, flt, monkeypatch):
+    from intern import pipeline
+    db = connect(tmp_path / "t.db")
+    store(db, [
+        J("Software Intern", location="Remote in USA", remote=True, company="USCo"),
+        J("Software Intern", location="Worldwide", remote=True, company="RemoteCo"),
+    ], flt, "test")
+    monkeypatch.setattr(pipeline, "DATA", tmp_path)
+    text, out = pipeline.digest(db, days=1, limit=10)
+    assert out.exists()
+    assert text.index("RemoteCo") < text.index("USCo")
+
+
+
+def test_smartrecruiters_selective_detail_and_discover():
+    calls = []
+    lst = json.loads((FIX / "smartrecruiters_list.json").read_text())
+    det = json.loads((FIX / "smartrecruiters_detail.json").read_text())
+
+    def handler(req):
+        calls.append(req.url.path)
+        return httpx.Response(200, json=lst if req.url.path.endswith("/postings") else det)
+
+    jobs = sources.smartrecruiters(httpx.Client(transport=httpx.MockTransport(handler)), "ubisoft2")
+    assert len(jobs) == 2
+    assert sum(not c.endswith("/postings") for c in calls) == 1  # detail only for the intern posting
+    intern = next(j for j in jobs if "Intern" in j.title)
+    assert "Build games." in intern.description and "C++" in intern.description
+    assert intern.url.endswith("1-game-programmer-intern")
+    assert sources.discover("https://jobs.smartrecruiters.com/Ubisoft2/123-x https://jobs.smartrecruiters.com/oneclick-ui/c") \
+        == {("smartrecruiters", "ubisoft2")}
+
+
+def test_firecrawl_skip_parse_and_interval_guard(tmp_path, monkeypatch):
+    from intern.pipeline import _too_soon
+    from intern.core import now
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    with pytest.raises(sources.SkipSource):
+        sources.firecrawl(None, {})
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "k")
+    http = fake_client("firecrawl_hirebase")
+    jobs = sources.firecrawl(http, {"queries": [{"name": "q", "job_titles": ["x"]}]})
+    assert len(jobs) == 3 and jobs[0].remote and jobs[0].company == "Rescale"
+    assert jobs[0].location == "Remote (United States)" and "Internship" in jobs[0].tags and jobs[0].description.startswith("Role Overview")
+    err = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"success": False, "error": {"code": "quota", "message": "no credits"}})))
+    with pytest.raises(RuntimeError, match="no credits"):
+        sources.firecrawl(err, {"queries": [{"name": "q"}]})
+    db = connect(tmp_path / "t.db")
+    assert not _too_soon(db, {"min_interval_hours": 12})
+    db.execute("INSERT INTO kv VALUES ('firecrawl_last_fetched', ?)", (now(),))
+    assert _too_soon(db, {"min_interval_hours": 12})
+
+
+def test_doc_stem_and_find_upload(tmp_path):
+    assert doc_stem("Jane Doe", "Game Developer Intern (Remote)", "cv") == "JaneDoe_GameDeveloperInternRemote_cv"
+    assert doc_stem("", "", "cv") == "cv"
+    assert find_upload(tmp_path, "cv") == tmp_path / "cv.html"      # nothing drafted yet
+    (tmp_path / "cv.html").write_text("x")
+    assert find_upload(tmp_path, "cv").name == "cv.html"            # legacy name still found
+    (tmp_path / "Jane_Doe_Dev_cv.html").write_text("x")
+    (tmp_path / "Jane_Doe_Dev_cv.pdf").write_text("x")
+    assert find_upload(tmp_path, "cv").name == "Jane_Doe_Dev_cv.pdf"  # PDF wins
+
+
+def test_score_prompt_prefers_private_file(tmp_path, monkeypatch):
+    from intern import core
+    monkeypatch.setattr(core, "PROMPTS_DIR", tmp_path)
+    (tmp_path / "score_system.example.txt").write_text("generic\n")
+    assert core.load_score_prompt() == "generic"
+    (tmp_path / "score_system.txt").write_text("private\n")
+    assert core.load_score_prompt() == "private"
