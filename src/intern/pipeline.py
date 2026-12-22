@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import ats_check, gmail, llm, sources
 from .core import (
-    APPS_DIR, DATA, Job, get_job, insert_job, load_config, load_master_cv, load_profile, now, update_job,
+    APPS_DIR, DATA, Job, get_job, insert_job, load_config, load_master_cv, load_profile, now, safe_error, update_job,
 )
 from .filter import Filter
 from .render import doc_stem, write_doc
@@ -80,7 +80,7 @@ def fetch(db: sqlite3.Connection, only: str | None = None, log=print) -> dict:
             except sources.SkipSource as e:
                 log(f"  {name:<11} skipped: {e}")
             except Exception as e:
-                log(f"  {name:<11} FAILED: {e.__class__.__name__}: {e}")
+                log(f"  {name:<11} FAILED: {e.__class__.__name__}: {safe_error(e)}")
 
         if (not only or only == "gmail") and cfg["sources"].get("gmail", {}).get("enabled", True):
             try:
@@ -90,7 +90,7 @@ def fetch(db: sqlite3.Connection, only: str | None = None, log=print) -> dict:
             except sources.SkipSource as e:
                 log(f"  {'gmail':<11} skipped: {e}")
             except Exception as e:
-                log(f"  {'gmail':<11} FAILED: {e.__class__.__name__}: {e}")
+                log(f"  {'gmail':<11} FAILED: {e.__class__.__name__}: {safe_error(e)}")
 
         if (not only or only == "ats") and cfg["sources"].get("ats", {}).get("enabled", True):
             companies = db.execute("SELECT ats, slug FROM companies WHERE dead = 0").fetchall()

@@ -480,3 +480,57 @@ def test_score_prompt_prefers_private_file(tmp_path, monkeypatch):
     assert core.load_score_prompt() == "generic"
     (tmp_path / "score_system.txt").write_text("private\n")
     assert core.load_score_prompt() == "private"
+
+
+def test_untrusted_urls():
+    from intern import gmail
+    from intern.core import is_web_url
+    from intern.submit import is_known_ats
+    assert is_web_url("https://jobs.lever.co/x")
+    for bad in ["file:///etc/passwd", "/etc/passwd", "javascript:alert(1)", "https://", "", None]:
+        assert not is_web_url(bad)
+    assert is_known_ats("https://boards.greenhouse.io/acme/jobs/1")
+    for bad in ["https://greenhouse.io.evil.example/", "https://evilgreenhouse.io/", "http://jobs.lever.co/x"]:
+        assert not is_known_ats(bad)
+
+    allowed = {"https://a.example/jobs/12?t=1", "https://a.example/jobs/3"}
+    assert gmail.match_url("https://a.example/jobs/12", allowed) == "https://a.example/jobs/12?t=1"
+    assert gmail.match_url("https://a.example/jobs/3", allowed) == "https://a.example/jobs/3"
+    for bad in ["https://a.example/jobs/3@evil.example", "https://a.example", "https://a.example/jobs/1"]:
+        assert gmail.match_url(bad, allowed) is None
+    assert gmail.match_url("https://a.example/jobs/3", set()) is None
+
+
+def test_safe_error_hides_keys(monkeypatch):
+    import httpx
+    from intern.core import safe_error
+    monkeypatch.setenv("JOOBLE_API_KEY", "sekret123")
+    req = httpx.Request("POST", "https://jooble.org/api/sekret123")
+    err = httpx.HTTPStatusError("bad https://jooble.org/api/sekret123", request=req, response=httpx.Response(403, request=req))
+    assert safe_error(err) == "HTTP 403 from jooble.org"
+    assert "sekret123" not in safe_error(RuntimeError("url /api/sekret123 failed"))
+
+
+def test_to_html_escapes_raw_html():
+    from intern.render import to_html
+    out = to_html("# Alex\n\n<iframe src='file:///etc/passwd'></iframe>\n\nHi <img src=x> **bold**", "</title><script>")
+    assert "<iframe" not in out and "<img" not in out and "<script" not in out
+    assert "<strong>bold</strong>" in out and "Content-Security-Policy" in out
+
+
+def test_agy_runs_isolated(monkeypatch):
+    import subprocess
+    from intern import llm
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(kw, cmd=cmd)
+        out = json.dumps({"status": "SUCCESS", "structured_output": {"unsupported_claims": []}})
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(llm.shutil, "which", lambda name: name)
+    monkeypatch.setattr(llm.subprocess, "run", fake_run)
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "sekret123")
+    llm.ask_agy("hi", llm.FactCheck, "m")
+    assert "--sandbox" in seen["cmd"] and "GMAIL_APP_PASSWORD" not in seen["env"]
+    assert Path(seen["cwd"]) != Path.cwd()

@@ -220,7 +220,7 @@ uv run intern apply          # all approved jobs
 uv run intern apply <id>     # one job
 ```
 
-Chromium opens the form and the tool fills the fields that it knows. Then:
+Chromium opens the form. On a known application system (Greenhouse, Lever, Ashby, SmartRecruiters), the tool fills the fields that it knows. On any other site, it shows the address and asks you first. Then:
 
 1. Check every field. Fill in the empty fields. Use `form_answers.md` for the questions.
 2. Check that the correct CV file is attached.
@@ -317,6 +317,7 @@ uv run intern --help                             # all commands
 - **The tool sends your profile and master CV to the LLM backend that you choose.** Read the privacy terms of that provider.
 - The tool never clicks the final Submit button and never solves a CAPTCHA.
 - The tool does not automate LinkedIn or Indeed. It only reads the alert emails that they send you.
+- With the `agy` backend, prompts are process arguments. Other users on the same computer can read them while a call runs.
 - The fact-check uses an LLM and can miss errors. You are responsible for what you send.
 
 ## 10. Development

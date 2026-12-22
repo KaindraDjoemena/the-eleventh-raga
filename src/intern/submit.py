@@ -10,8 +10,18 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from .core import DATA
+from .core import DATA, is_web_url
+
+# Hosts of known application systems. Any other host needs your OK before the form is filled.
+ATS_HOSTS = ("greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com")
+
+
+def is_known_ats(url: str) -> bool:
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" and any(host == h or host.endswith("." + h) for h in ATS_HOSTS)
 
 
 def _split_name(name: str) -> tuple[str, str]:
@@ -95,6 +105,9 @@ def assisted_apply(url: str, profile: dict, cv: Path, cover_letter: Path) -> str
     except ImportError:
         raise SystemExit("Playwright is missing. Run: uv sync --extra submit && uv run playwright install chromium")
 
+    if not is_web_url(url):
+        print(f"  Not a web link, skipped for now: {url!r}")
+        return "later"
     letter = cover_letter.read_text() if cover_letter.exists() else ""
     print(f"Opening Chromium for {url}...", flush=True)
     with sync_playwright() as p:
@@ -115,9 +128,13 @@ def assisted_apply(url: str, profile: dict, cv: Path, cover_letter: Path) -> str
                 except Exception:
                     pass
             page.wait_for_timeout(2000)
-            filled = fill_form(page, profile, cv, letter)
+            filled = []
+            if is_known_ats(page.url) or input(
+                    f"  Unknown site: {page.url}\n"
+                    "  Fill in your contact details and upload your CV here? [y/N]: ").strip().lower() == "y":
+                filled = fill_form(page, profile, cv, letter)
 
-            print(f"\n  Filled: {', '.join(filled) or 'nothing (unknown form)'}")
+            print(f"\n  Filled: {', '.join(filled) or 'nothing'}")
             print(f"  CV file:           {cv}")
             print(f"  Cover letter file: {cover_letter}")
             print("  -> Check every field in the browser, fill the rest, and click Submit YOURSELF.")

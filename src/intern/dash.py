@@ -25,7 +25,7 @@ from textual.widgets.option_list import Option
 from . import dash_data as dd
 from . import pipeline
 from .render import find_upload
-from .core import STATUSES, connect, get_job, load_config, load_profile, now, update_job
+from .core import STATUSES, connect, get_job, is_web_url, load_config, load_profile, now, update_job
 
 BULK_SCORE = 24
 BULK_TAILOR = 5
@@ -773,6 +773,13 @@ class InternDash(App):
         except OSError as e:
             self.notify(f"xdg-open failed: {e}", severity="error")
 
+    def open_url(self, url: str) -> None:
+        """Open a link from a posting or draft. Refuses file:, custom schemes and local paths."""
+        if is_web_url(url):
+            self.open_external(url)
+        else:
+            self.notify("Not a web link. Refused to open it.", severity="warning")
+
     def action_open_dir(self) -> None:
         row = self.current_row()
         if row is None:
@@ -785,16 +792,19 @@ class InternDash(App):
     def action_open_url(self) -> None:
         row = self.current_row()
         if row is not None and (row["apply_url"] or row["url"]):
-            self.open_external(row["url"] or row["apply_url"])
+            self.open_url(row["url"] or row["apply_url"])
 
     def action_open_link(self, target: str) -> None:
-        if target:
+        row = self.current_row()
+        if row is not None and target and target == row["app_dir"]:  # the folder link in the tracker
             self.open_external(target)
+        elif target:
+            self.open_url(target)
 
     @on(Markdown.LinkClicked)
     def _markdown_link_clicked(self, event: Markdown.LinkClicked) -> None:
         if event.href:
-            self.open_external(event.href)
+            self.open_url(event.href)
 
     # -- assisted apply (suspends the TUI) --
 

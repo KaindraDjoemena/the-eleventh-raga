@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 from pathlib import Path
 
@@ -19,9 +20,18 @@ a { color: #111; text-decoration: none; }
 """
 
 
+# Drafts come from an LLM that reads untrusted postings: no scripts, and nothing loaded from disk or network.
+CSP = "default-src 'none'; style-src 'unsafe-inline'"
+
+
 def to_html(md_text: str, title: str) -> str:
-    body = markdown.markdown(md_text, extensions=["extra", "sane_lists"])
-    return (f"<!doctype html><html><head><meta charset='utf-8'><title>{title}</title>"
+    md = markdown.Markdown(extensions=["extra", "sane_lists"])
+    md.preprocessors.deregister("html_block")  # raw HTML is shown as text, not rendered
+    md.inlinePatterns.deregister("html")
+    body = md.convert(md_text)
+    return (f"<!doctype html><html><head><meta charset='utf-8'>"
+            f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+            f"<title>{html.escape(title)}</title>"
             f"<style>{CSS}</style></head><body>{body}</body></html>")
 
 
@@ -34,8 +44,10 @@ def to_pdf(html_path: Path, pdf_path: Path) -> bool:
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            page = browser.new_page()
-            page.goto(html_path.resolve().as_uri())
+            page = browser.new_page(java_script_enabled=False)
+            uri = html_path.resolve().as_uri()
+            page.route("**/*", lambda r: r.continue_() if r.request.url == uri else r.abort())
+            page.goto(uri)
             page.pdf(path=str(pdf_path), format="A4", print_background=True)
             browser.close()
         return True

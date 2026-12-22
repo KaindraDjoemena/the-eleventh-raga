@@ -10,7 +10,9 @@ import sqlite3
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import httpx
 import yaml
 from dotenv import load_dotenv
 
@@ -35,6 +37,30 @@ load_dotenv(ROOT / ".env")
 
 def env(name: str) -> str:
     return os.environ.get(name, "").strip()
+
+
+SECRET_KEYS = ("GEMINI_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY", "JOOBLE_API_KEY",
+               "FIRECRAWL_API_KEY", "GMAIL_EMAIL", "GMAIL_APP_PASSWORD")
+
+
+def is_web_url(url: str | None) -> bool:
+    """True only for http(s) URLs with a host. Postings are untrusted, so check before opening one."""
+    try:
+        parts = urlsplit(url or "")
+        return parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
+def safe_error(e: Exception) -> str:
+    """Error text for logs. Some APIs put the key in the URL, so never print URLs or key values."""
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"HTTP {e.response.status_code} from {e.request.url.host}"
+    text = str(e)
+    for key in SECRET_KEYS:
+        if value := env(key):
+            text = text.replace(value, "***")
+    return text
 
 
 def load_config() -> dict:
