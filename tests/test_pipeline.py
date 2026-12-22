@@ -640,3 +640,24 @@ def test_gmail_uses_extract_step(monkeypatch):
     monkeypatch.setattr(llm, "ask", lambda prompt, schema, **kw: (seen.append(kw), (gmail.ExtractedJobs(jobs=[]), None))[1])
     gmail.extract_jobs_from_emails([{"urls": set(), "sender": "", "subject": "", "posted_at": "", "body": "x"}])
     assert seen[0]["role"] == "extract" and "model" not in seen[0]
+
+
+def test_list_command_and_claude_do_not_get_job_source_keys(model_home, monkeypatch):
+    import subprocess
+    from intern import llm, models
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "sekret123")
+    script = model_home / "list.py"
+    script.write_text("import os\nprint('leak' if 'GMAIL_APP_PASSWORD' in os.environ else 'clean')\n")
+    (model_home / "models.yaml").write_text(yaml.safe_dump({"backends": {"v": {
+        "type": "command", "command": ["x"], "list_command": [sys.executable, str(script)]}}}))
+    assert models.available("v") == (["clean"], True)
+
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"structured_output": {"unsupported_claims": []}}), stderr="")
+    monkeypatch.setattr(llm.shutil, "which", lambda name: name)
+    monkeypatch.setattr(llm.subprocess, "run", fake_run)
+    llm.ask_claude("hi", llm.FactCheck)
+    assert "GMAIL_APP_PASSWORD" not in seen["env"] and Path(seen["cwd"]) != Path.cwd()

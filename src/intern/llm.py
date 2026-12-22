@@ -138,7 +138,9 @@ def ask_claude(prompt: str, schema: type[BaseModel], model: str = "", timeout: i
     if model:
         cmd += ["--model", model]
     t0 = time.monotonic()
-    proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout)
+    with tempfile.TemporaryDirectory(prefix="intern-claude-") as cwd:
+        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
+                              cwd=cwd, env=models.child_env())
     elapsed = time.monotonic() - t0
     if proc.returncode != 0 or not proc.stdout.strip():
         raise RuntimeError(f"claude exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:300]}")

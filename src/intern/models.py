@@ -5,8 +5,10 @@ Order of precedence: models.yaml (yours) > old LLM_BACKEND / *_MODEL settings in
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import tempfile
 
 import yaml
 
@@ -148,7 +150,9 @@ def available(backend: str) -> tuple[list[str], bool]:
         elif cmd := b.get("list_command"):
             if not shutil.which(cmd[0]):
                 return static, False
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=40, stdin=subprocess.DEVNULL)
+            with tempfile.TemporaryDirectory(prefix="intern-models-") as cwd:
+                p = subprocess.run(cmd, capture_output=True, text=True, timeout=40, stdin=subprocess.DEVNULL,
+                                   cwd=cwd, env=child_env())
             names = parse_model_list(p.stdout) if p.returncode == 0 else []
         else:
             names = []
@@ -168,5 +172,4 @@ def status(backend: str, model: str, listed: tuple[list[str], bool]) -> str:
 
 def child_env() -> dict:
     """Environment for LLM CLIs, without the job-source keys."""
-    import os
     return {k: v for k, v in os.environ.items() if k not in SECRET_KEYS}
