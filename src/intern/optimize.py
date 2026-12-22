@@ -6,6 +6,7 @@ import difflib
 import html
 import json
 import random
+import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -14,7 +15,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, Field
 
-from . import llm
+from . import llm, models as model_settings
 from .core import BENCH_DIR, PROMPTS_DIR, load_config, load_master_cv, load_profile, load_score_prompt
 from .pipeline import adjust_score
 
@@ -484,8 +485,9 @@ def benchmark_score_models(path: Path = BENCH_DEFAULT, models: list[str] | None 
     bonus = cfg.get("remote_foreign_bonus", 0)
     sys_prompt = load_score_prompt(prompt_path)
 
-    targets: list[tuple[str, str]] = [("agy", m) for m in (models or llm.GEMINI_GRID)]
-    if include_claude:
+    specs = models or model_settings.load()["benchmark"]["score"]
+    targets = [model_settings.parse_spec(m, "score") for m in specs]
+    if include_claude and ("claude", "") not in targets:
         targets.append(("claude", ""))
 
     run_dir = BENCH_DIR / "score_runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -504,7 +506,14 @@ def benchmark_score_models(path: Path = BENCH_DEFAULT, models: list[str] | None 
         futs = {pool.submit(_run_one, b, m): (b, m or "claude-default") for b, m in targets}
         for fut in as_completed(futs):
             b, label = futs[fut]
-            res = fut.result()
+            try:
+                res = fut.result()
+            except (Exception, SystemExit) as e:  # one retired model must not stop the others
+                log(f"  FAILED {b}:{label}: {str(e).splitlines()[0][:200]}")
+                continue
+            if not res["summary"]["total_tokens"] and all(r["pred"] is None for r in res["records"]):
+                log(f"  FAILED {b}:{label}: no valid answer")
+                continue
             s = res["summary"]
             all_results.append(res)
             log(f"  done {b}:{label:<26} err={s['mean_error']:.3f}  yes_rec={s['yes_recall']:.0%}  "
@@ -512,6 +521,8 @@ def benchmark_score_models(path: Path = BENCH_DEFAULT, models: list[str] | None 
                 f"time={s['duration_seconds']:.1f}s  tok={s['total_tokens']}")
             (run_dir / "results.json").write_text(json.dumps(all_results, indent=2, ensure_ascii=False))
 
+    if not all_results:
+        raise SystemExit("No model gave a valid result. Check `intern models list`.")
     all_results.sort(key=lambda x: x["summary"]["mean_error"])
     (run_dir / "results.json").write_text(json.dumps(all_results, indent=2, ensure_ascii=False))
 
@@ -639,8 +650,8 @@ def _select_next_parents(archive: list[dict], merged_pairs: set[tuple[int, int]]
     return "mutate", parent, None
 
 
-def optimize_prompt(path: Path = BENCH_DEFAULT, *, model: str = "gemini-4-hydrogen-medium",
-                    optimizer: str = "claude", optimizer_model: str | None = None,
+def optimize_prompt(path: Path = BENCH_DEFAULT, *, model: str | None = None,
+                    optimizer: str | None = None, optimizer_model: str | None = None,
                     iters: int = 4, batch_size: int = 8, claude_ref: bool = True,
                     apply_best: bool = False, log=print) -> Path:
     items = [x for x in load_bench_set(path) if x.get("truth")]
@@ -652,11 +663,13 @@ def optimize_prompt(path: Path = BENCH_DEFAULT, *, model: str = "gemini-4-hydrog
         train_jobs, val_jobs = items, []
     jobs_by_id = {x["id"]: x for x in items}
 
+    target_backend, model = model_settings.parse_spec(model, "score") if model else model_settings.resolve("score")
+    optimizer, optimizer_model = model_settings.resolve("optimize", optimizer, optimizer_model)
     profile = load_profile()
     bonus = load_config().get("remote_foreign_bonus", 0)
     current_prompt = load_score_prompt()
 
-    run_dir = BENCH_DIR / "opt_runs" / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{model}"
+    run_dir = BENCH_DIR / "opt_runs" / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{re.sub(r'[^A-Za-z0-9._-]+', '-', model or target_backend)}"
     run_dir.mkdir(parents=True, exist_ok=True)
 
     claude_baseline = None
@@ -686,10 +699,10 @@ def optimize_prompt(path: Path = BENCH_DEFAULT, *, model: str = "gemini-4-hydrog
         log(f"\n[iter {i:02d}] ({pending_op} from {pending_parent_label}) evaluating {model} "
             f"on {len(train_jobs)} train + {len(val_jobs)} val...")
 
-        train_recs, train_sum = eval_jobs(train_jobs, profile, model=model, backend="agy",
+        train_recs, train_sum = eval_jobs(train_jobs, profile, model=model, backend=target_backend,
                                           system_prompt=current_prompt, batch_size=batch_size, bonus=bonus)
         val_recs, val_sum = (
-            eval_jobs(val_jobs, profile, model=model, backend="agy",
+            eval_jobs(val_jobs, profile, model=model, backend=target_backend,
                       system_prompt=current_prompt, batch_size=batch_size, bonus=bonus)
             if val_jobs else ([], summarize_eval([]))
         )
@@ -776,7 +789,7 @@ def optimize_prompt(path: Path = BENCH_DEFAULT, *, model: str = "gemini-4-hydrog
 
     lines = [
         f"# Prompt Optimization Log (`{model}` — GEPA Pareto + Minibatch Reflection)", "",
-        f"- Target model: `agy:{model}`",
+        f"- Target model: `{target_backend}:{model}`",
         f"- Optimizer: `{optimizer}`",
         f"- Dataset: {len(train_jobs)} train / {len(val_jobs)} holdout val",
         f"- **Best holdout iteration: `iter_{best['iter']:02d}`** (val err `{best['val']['mean_error']:.3f}`, train err `{best['train']['mean_error']:.3f}`)",
@@ -824,7 +837,7 @@ def optimize_prompt(path: Path = BENCH_DEFAULT, *, model: str = "gemini-4-hydrog
 # ---------- Blind Tailoring Benchmark (with optional Claude judge) ----------
 
 def benchmark_tailor(path: Path = BENCH_DEFAULT, *, models: list[str] | None = None,
-                     n_jobs: int = 3, judge: str = "claude", judge_model: str | None = None,
+                     n_jobs: int = 3, judge: str | None = None, judge_model: str | None = None,
                      seed: int = 42, log=print) -> Path:
     items = [x for x in load_bench_set(path) if (x.get("truth") or {}).get("want") == "yes"]
     if not items:
@@ -832,7 +845,10 @@ def benchmark_tailor(path: Path = BENCH_DEFAULT, *, models: list[str] | None = N
     chosen = items[:n_jobs]
     profile = load_profile()
     master = load_master_cv()
-    model_list = models or llm.TAILOR_FINALISTS
+    model_list = models or model_settings.load()["benchmark"]["tailor"]
+    targets = {m: model_settings.parse_spec(m, "tailor") for m in model_list}
+    if judge != "none":
+        judge, judge_model = model_settings.resolve("judge", judge, judge_model)
 
     run_dir = BENCH_DIR / "tailor_runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -848,7 +864,7 @@ def benchmark_tailor(path: Path = BENCH_DEFAULT, *, models: list[str] | None = N
         drafts = []
         log(f"    drafting with {len(model_list)} models in parallel...")
         with ThreadPoolExecutor(max_workers=len(model_list)) as pool:
-            futs = {pool.submit(llm.tailor_with_meta, job, profile, master, model=m, backend="agy"): m
+            futs = {pool.submit(llm.tailor_with_meta, job, profile, master, model=targets[m][1], backend=targets[m][0]): m
                     for m in model_list}
             for fut in as_completed(futs):
                 m = futs[fut]
@@ -856,7 +872,7 @@ def benchmark_tailor(path: Path = BENCH_DEFAULT, *, models: list[str] | None = N
                     d, meta = fut.result()
                     drafts.append({"model": m, "draft": d.model_dump(), "meta": meta.__dict__})
                     log(f"      done {m:<26} ({meta.duration_seconds:.1f}s, {meta.total_tokens} tok)")
-                except Exception as e:
+                except (Exception, SystemExit) as e:
                     log(f"      FAILED {m}: {e.__class__.__name__}: {str(e)[:160]}")
         if not drafts:
             continue
@@ -870,8 +886,8 @@ def benchmark_tailor(path: Path = BENCH_DEFAULT, *, models: list[str] | None = N
             (jdir / f"{slug}_cv.md").write_text(d["draft"]["cv_markdown"])
             (jdir / f"{slug}_cover_letter.md").write_text(d["draft"]["cover_letter_markdown"])
 
-        if judge == "claude":
-            log("    judging blind with claude -p...")
+        if judge != "none":
+            log(f"    judging blind with {judge}...")
             blocks = []
             for lbl, d in zip(labels, drafts):
                 blocks.append(
@@ -894,8 +910,8 @@ POSTING:
 
 DRAFTS:
 {chr(10).join(blocks)}"""
-            judgment, jmeta = llm.ask(jprompt, TailorJudgment, role="tailor",
-                                      model=judge_model, backend="claude")
+            judgment, jmeta = llm.ask(jprompt, TailorJudgment, role="judge",
+                                      model=judge_model, backend=judge)
             (jdir / "judgment.json").write_text(judgment.model_dump_json(indent=2))
             report_lines += [f"## Job #{job['id']}: {job['title']} @ {job['company']}", "",
                              f"Winner: **{mapping.get(judgment.winner, judgment.winner)}** ({judgment.winner}) — {judgment.summary}", ""]
@@ -909,7 +925,7 @@ DRAFTS:
                 )
             report_lines.append("")
 
-    if judge == "claude":
+    if judge != "none":
         report_lines += [
             "## Overall Leaderboard", "",
             "| model | avg rank ↓ | factuality | avg relevance | avg tone |",

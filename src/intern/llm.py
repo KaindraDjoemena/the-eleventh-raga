@@ -1,9 +1,9 @@
-"""LLM calls via `agy -p` (subscription), `claude -p`, or Gemini API."""
+"""LLM calls through agy, claude, the Gemini API, or any CLI. models.yaml picks the backend and model."""
 
 from __future__ import annotations
 
 import json
-import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -13,30 +13,11 @@ from dataclasses import dataclass
 import yaml
 from pydantic import BaseModel, Field
 
-from .core import SECRET_KEYS, env, load_score_prompt
+from . import models
+from .core import env, load_score_prompt
 
 MAX_DESC = 10000        # single-job description cap
 MAX_BATCH_DESC = 3500   # per-job cap in batch mode (keeps CLI arg safely under 128 KB)
-
-GEMINI_GRID = [
-    f"gemini-4-{tier}-{effort}"
-    for tier in ("hydrogen", "carbon", "neon")
-    for effort in ("low", "medium", "high")
-]
-TAILOR_FINALISTS = [
-    "gemini-4-hydrogen-high",
-    "gemini-4-neon-medium",
-    "gemini-4-neon-high",
-    "gemini-4-carbon-high",
-]
-
-DEFAULT_AGY_MODELS = {
-    "score": "gemini-4-hydrogen-medium",
-    "tailor": "gemini-4-neon-high",
-    "check": "gemini-4-neon-low",
-    "optimize": "gemini-4-neon-high",
-}
-
 
 @dataclass
 class CallMeta:
@@ -84,22 +65,6 @@ class FactCheck(BaseModel):
     unsupported_claims: list[str] = Field(description="Claims in the documents not supported by the profile or master CV. Empty if none.")
 
 
-def _backend(override: str | None = None) -> str:
-    return (override or env("LLM_BACKEND") or "agy").lower()
-
-
-def _model_for(role: str, backend: str, override: str | None = None) -> str:
-    if override:
-        return override
-    if backend == "agy":
-        env_key = {"score": "AGY_SCORE_MODEL", "tailor": "AGY_TAILOR_MODEL",
-                   "check": "AGY_CHECK_MODEL", "optimize": "AGY_TAILOR_MODEL"}.get(role, "AGY_SCORE_MODEL")
-        return env(env_key) or DEFAULT_AGY_MODELS.get(role, "gemini-4-hydrogen-medium")
-    if backend == "claude":
-        return env("CLAUDE_JUDGE_MODEL") or ""
-    return env("GEMINI_MODEL") or "gemini-flash-latest"
-
-
 def _extract_json_obj(text: str) -> dict:
     text = text.strip()
     try:
@@ -125,7 +90,7 @@ def _parse_schema(raw, schema: type[BaseModel]) -> BaseModel:
 
 def ask_agy(prompt: str, schema: type[BaseModel], model: str, timeout: int = 240) -> tuple[BaseModel, CallMeta]:
     if not shutil.which("agy"):
-        raise SystemExit("`agy` CLI not found in PATH. Install agy or set LLM_BACKEND=gemini in .env.")
+        raise SystemExit("`agy` CLI not found in PATH. Install agy, or choose another backend with `intern models set`.")
     cmd = [
         "agy", "--model", model, "--disable-slash-commands", "--sandbox",
         "--output-format", "json",
@@ -136,9 +101,8 @@ def ask_agy(prompt: str, schema: type[BaseModel], model: str, timeout: int = 240
     t0 = time.monotonic()
     # Postings can contain prompt injection and agy is an agent: sandbox it, start it in an empty
     # folder, and keep the job-source keys out of its environment.
-    child_env = {k: v for k, v in os.environ.items() if k not in SECRET_KEYS}
     with tempfile.TemporaryDirectory(prefix="intern-agy-") as cwd:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 30, cwd=cwd, env=child_env)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 30, cwd=cwd, env=models.child_env())
     elapsed = time.monotonic() - t0
     if not proc.stdout.strip():
         raise RuntimeError(f"agy exited {proc.returncode}: {(proc.stderr or '').strip()[:300]}")
@@ -199,7 +163,7 @@ def ask_claude(prompt: str, schema: type[BaseModel], model: str = "", timeout: i
 def ask_gemini(prompt: str, schema: type[BaseModel], model: str, temperature: float = 0.2) -> tuple[BaseModel, CallMeta]:
     key = env("GEMINI_API_KEY")
     if not key:
-        raise SystemExit("GEMINI_API_KEY is not set. Put it in .env, or set LLM_BACKEND=agy.")
+        raise SystemExit("GEMINI_API_KEY is not set. Put it in .env, or choose another backend with `intern models set`.")
     from google import genai
     from google.genai import types
     t0 = time.monotonic()
@@ -223,17 +187,61 @@ def ask_gemini(prompt: str, schema: type[BaseModel], model: str, temperature: fl
     return parsed, meta
 
 
+def ask_command(prompt: str, schema: type[BaseModel], model: str, *, name: str, command: list[str],
+                timeout: int = 240) -> tuple[BaseModel, CallMeta]:
+    """Any other CLI, configured in models.yaml. It must print one JSON object that fits the schema."""
+    if not command:
+        raise SystemExit(f"Backend {name!r} in models.yaml has no `command`.")
+    if not shutil.which(command[0]):
+        raise SystemExit(f"`{command[0]}` not found in PATH (backend {name!r} in models.yaml).")
+    if not model and any("{model}" in str(c) for c in command):
+        raise SystemExit(f"Backend {name!r} needs a model. Set one with `intern models set`.")
+    schema_text = json.dumps(schema.model_json_schema())
+    prompt = f"{prompt}\n\nAnswer with ONE JSON object only, no other text. It must fit this JSON schema:\n{schema_text}"
+    values = {"{model}": model, "{schema}": schema_text, "{prompt}": prompt}
+    in_args = any("{prompt}" in str(c) for c in command)
+    # One pass, so that text inside the prompt is never expanded.
+    cmd = [re.sub(r"\{(?:model|schema|prompt)\}", lambda m: values[m.group(0)], str(c)) for c in command]
+    t0 = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="intern-llm-") as cwd:
+        proc = subprocess.run(cmd, input="" if in_args else prompt, capture_output=True, text=True,
+                              timeout=timeout, cwd=cwd, env=models.child_env())
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise RuntimeError(f"{name} exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:300]}")
+    text = proc.stdout
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        raise RuntimeError(f"{name} did not return JSON: {text.strip()[:200]}")
+    meta = CallMeta(backend=name, model=model or f"{name}-default", duration_seconds=time.monotonic() - t0)
+    return _parse_schema(text[start: end + 1], schema), meta
+
+
 def ask(prompt: str, schema: type[BaseModel], *, role: str = "score", model: str | None = None,
         backend: str | None = None, temperature: float = 0.2, timeout: int = 240) -> tuple[BaseModel, CallMeta]:
-    be = _backend(backend)
-    mdl = _model_for(role, be, model)
-    if be == "agy":
-        return ask_agy(prompt, schema, mdl, timeout=timeout)
-    if be == "claude":
-        return ask_claude(prompt, schema, mdl, timeout=timeout)
-    if be == "gemini":
-        return ask_gemini(prompt, schema, mdl, temperature=temperature)
-    raise SystemExit(f"Unknown LLM_BACKEND={be!r}. Use 'agy', 'gemini', or 'claude'.")
+    """Run one structured LLM call. `role` is a step in models.yaml; it picks the backend and model."""
+    be, mdl = models.resolve(role, backend, model)
+    cfg = models.backend_config(be)
+    try:
+        if cfg["type"] == "agy":
+            return ask_agy(prompt, schema, mdl, timeout=timeout)
+        if cfg["type"] == "claude":
+            return ask_claude(prompt, schema, mdl, timeout=timeout)
+        if cfg["type"] == "gemini":
+            return ask_gemini(prompt, schema, mdl, temperature=temperature)
+        return ask_command(prompt, schema, mdl, name=be, command=cfg.get("command") or [], timeout=timeout)
+    except Exception as e:
+        # Vendors retire models. Say so clearly, and stop: a retry cannot help.
+        if mdl and _MODEL_ERROR.search(str(e)):
+            names, live = models.available(be)
+            if live and mdl not in names:
+                raise SystemExit(
+                    f"Model {mdl!r} is not available on {be!r} any more (step: {role}).\n"
+                    f"Available: {', '.join(names)}\n"
+                    f"Choose a new one: `intern models set {role} {be} <model>`, or tab 5 in intern-dash.") from e
+        raise
+
+
+_MODEL_ERROR = re.compile(r"model", re.I)
 
 
 def _clip(text: str, limit: int) -> str:

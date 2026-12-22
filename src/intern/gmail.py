@@ -190,12 +190,10 @@ def match_url(url: str, allowed: set[str]) -> str | None:
     return hits[0] if len(hits) == 1 else None
 
 
-def extract_jobs_from_emails(emails: list[dict], *, model: str | None = None) -> list[Job]:
+def extract_jobs_from_emails(emails: list[dict]) -> list[Job]:
     """Use fast structured LLM extraction over cleaned job-alert emails; verify every URL."""
     if not emails:
         return []
-    # These are agy model names. Other backends use their own model setting.
-    mdl = (model or env("AGY_CHECK_MODEL") or "gemini-4-hydrogen-low") if llm._backend() == "agy" else None
     all_jobs: list[Job] = []
 
     # Process in small batches staying safely under ~45 KB per prompt.
@@ -221,7 +219,7 @@ def extract_jobs_from_emails(emails: list[dict], *, model: str | None = None) ->
             "- Infer remote=true only if the job explicitly mentions remote / WFH / work from home / WFA.\n"
             "- Return JSON matching the schema only.\n\n" + "\n\n".join(blocks)
         )
-        res, _ = llm.ask(prompt, ExtractedJobs, role="check", model=mdl, temperature=0.0)
+        res, _ = llm.ask(prompt, ExtractedJobs, role="extract", temperature=0.0)
         default_date = chunk[0]["posted_at"]
         for item in res.jobs:
             # Emails are untrusted and LLMs can invent links: keep only URLs that the emails contain.
@@ -306,7 +304,7 @@ def fetch_gmail(db: sqlite3.Connection, cfg: dict) -> list[Job]:
     if not new_emails:
         return []
 
-    jobs = extract_jobs_from_emails(new_emails, model=cfg.get("extract_model"))
+    jobs = extract_jobs_from_emails(new_emails)
     ts_now = now()
     for em in new_emails:
         db.execute("INSERT OR IGNORE INTO seen_emails (message_id, subject, processed_at) VALUES (?, ?, ?)",

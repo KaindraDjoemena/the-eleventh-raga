@@ -23,20 +23,20 @@ from textual.widgets import (Button, DataTable, Footer, Header, Input, Label, Ma
 from textual.widgets.option_list import Option
 
 from . import dash_data as dd
-from . import pipeline
+from . import models, pipeline
 from .render import find_upload
 from .core import STATUSES, connect, get_job, is_web_url, load_config, load_profile, now, update_job
 
 BULK_SCORE = 24
 BULK_TAILOR = 5
 
-TAB_IDS = {"1": "overview", "2": "review", "3": "jobs", "4": "tracker"}
+TAB_IDS = {"1": "overview", "2": "review", "3": "jobs", "4": "tracker", "5": "models"}
 JOB_TABS = ("review", "jobs", "tracker")
 SUB_TABS = ["rv-summary", "rv-cv", "rv-letter", "rv-answers", "rv-desc"]
 
 HELP = """\
 GLOBAL
-  1 2 3 4     Overview / Review / Jobs / Tracker
+  1 2 3 4 5   Overview / Review / Jobs / Tracker / Models
   F           Fetch all sources
   S           Score next 24 matched jobs
   T           Tailor top 5 scored jobs
@@ -66,6 +66,10 @@ JOBS
 TRACKER
   A           Assisted apply    m    Set status        n   Edit notes
   o / u       Open folder / URL
+
+MODELS
+  Enter       Change the backend and model of a step
+  c           Check which models exist now
 """
 
 
@@ -233,6 +237,53 @@ class NotesModal(ModalScreen[str]):
         self.dismiss(self.query_one(TextArea).text if event.button.id == "save" else None)
 
 
+class ModelModal(ModalScreen[tuple]):
+    """Pick a backend and a model for one step. Any model name can be typed."""
+    BINDINGS = [Binding("ctrl+s", "save", "Save"), Binding("escape", "cancel", "Cancel")]
+
+    def __init__(self, step: str, backend: str, model: str, choices: dict[str, list[str]]) -> None:
+        super().__init__()
+        self.step, self.backend, self.model, self.choices = step, backend, model, choices
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Label(f"{models.STEPS[self.step]}\nEnter = pick, Ctrl+S = save typed name, Esc = cancel",
+                        classes="dialog-text")
+            yield Select([(b, b) for b in self.choices], value=self.backend, allow_blank=False, id="mm-backend")
+            yield Input(self.model, placeholder="model name (empty = backend default)", id="mm-model")
+            yield OptionList(id="mm-list")
+
+    def on_mount(self) -> None:
+        self.fill()
+        self.query_one("#mm-list").focus()
+
+    def fill(self) -> None:
+        lst = self.query_one("#mm-list", OptionList)
+        lst.clear_options()
+        lst.add_options([Text("(backend default)"), *(Text(m) for m in self.choices[self.backend])])
+        names = ["", *self.choices[self.backend]]
+        lst.highlighted = names.index(self.model) if self.model in names else 0
+
+    @on(Select.Changed, "#mm-backend")
+    def _backend(self, event: Select.Changed) -> None:
+        if event.value == self.backend:
+            return
+        self.backend, self.model = str(event.value), ""
+        self.query_one("#mm-model", Input).value = ""
+        self.fill()
+
+    @on(OptionList.OptionSelected, "#mm-list")
+    def _picked(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss((self.backend, ["", *self.choices[self.backend]][event.option_index]))
+
+    @on(Input.Submitted, "#mm-model")
+    def action_save(self) -> None:
+        self.dismiss((self.backend, self.query_one("#mm-model", Input).value.strip()))
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class HelpModal(ModalScreen[None]):
     BINDINGS = [Binding("escape,question_mark,q", "close", "Close")]
 
@@ -256,6 +307,8 @@ class InternDash(App):
         Binding("2", "show_tab('review')", "Review"),
         Binding("3", "show_tab('jobs')", "Jobs"),
         Binding("4", "show_tab('tracker')", "Tracker"),
+        Binding("5", "show_tab('models')", "Models"),
+        Binding("c", "check_models", "Check models"),
         Binding("j", "cursor('down')", "Down", show=False),
         Binding("k", "cursor('up')", "Up", show=False),
         Binding("g", "cursor('top')", "Top", show=False),
@@ -295,6 +348,7 @@ class InternDash(App):
         self._busy: str | None = None
         self._undo: list[tuple[int, str, str | None]] = []
         self._fact_cache: dict[tuple[str, int], list[str]] = {}
+        self._models: dict[str, tuple[list[str], bool]] = {}  # backend -> models.available()
 
     # -- layout --
 
@@ -357,6 +411,9 @@ class InternDash(App):
             with TabPane("4 Tracker", id="tracker"):
                 yield JobTable(id="tracker-table")
                 yield Static(id="tracker-detail")
+            with TabPane("5 Models", id="models"):
+                yield DataTable(id="models-table", cursor_type="row", zebra_stripes=True)
+                yield Static(id="models-info")
         yield RichLog(id="log", wrap=True, markup=False)
         yield Footer()
 
@@ -364,7 +421,62 @@ class InternDash(App):
         self.query_one("#log").display = False
         self.query_one("#by-source", DataTable).add_columns("source", "matched", "scored", "applied")
         self.query_one("#follow-ups", DataTable).add_columns("id", "role", "company", "days")
+        self.query_one("#models-table", DataTable).add_columns("step", "backend", "model", "status")
         self.refresh_all()
+
+    # -- LLM settings --
+
+    def refresh_models(self, note: str = "") -> None:
+        main = self.screen_stack[0]  # a dialog can be open when the background check ends
+        table = main.query_one("#models-table", DataTable)
+        row = table.cursor_row
+        table.clear()
+        try:
+            rows = [(s, *models.resolve(s)) for s in models.STEPS]
+        except SystemExit as e:
+            main.query_one("#models-info", Static).update(Text(str(e), style="bold red"))
+            return
+        for step, backend, model in rows:
+            state = models.status(backend, model, self._models.get(backend, ([], False)))
+            table.add_row(cell(models.STEPS[step]), cell(backend), cell(model or "(default)"),
+                          cell(state, style="bold red" if state == "NOT AVAILABLE" else "dim"), key=step)
+        table.move_cursor(row=row)
+        main.query_one("#models-info", Static).update(
+            Text(note or "Enter = change   c = check which models exist now\n"
+                         "Saved in models.yaml. Add other vendors there (see models.example.yaml).", style="dim"))
+
+    def action_check_models(self) -> None:
+        self.refresh_models("Checking which models exist...")
+        self.load_models()
+
+    @work(thread=True, group="models", exclusive=True)
+    def load_models(self) -> None:
+        try:
+            found = {b: models.available(b) for b in models.load()["backends"]}
+        except (SystemExit, Exception) as e:
+            self.call_from_thread(self.refresh_models, str(e))
+            return
+        self._models = found
+        self.call_from_thread(self.refresh_models)
+
+    @on(DataTable.RowSelected, "#models-table")
+    def _edit_model(self, event: DataTable.RowSelected) -> None:
+        step = str(event.row_key.value)
+        backend, model = models.resolve(step)
+        backends = models.load()["backends"]
+        choices = {b: self._models[b][0] if b in self._models else [str(m) for m in c.get("models") or []]
+                   for b, c in backends.items()}
+
+        def save(result: tuple | None) -> None:
+            if result is None:
+                return
+            try:
+                models.set_step(step, *result)
+            except (SystemExit, OSError) as e:
+                self.notify(str(e), severity="error")
+            self.refresh_models()
+
+        self.push_screen(ModelModal(step, backend, model, choices), save)
 
     # -- database access --
 
@@ -426,7 +538,7 @@ class InternDash(App):
             "tailor": tab in ("review", "jobs"), "score_one": tab == "jobs",
             "set_status": tab in ("jobs", "tracker"), "edit_notes": tab in ("jobs", "tracker"),
             "open_dir": on_jobs, "open_url": on_jobs, "apply": tab in ("review", "tracker"),
-            "force_approve": on_jobs, "search": tab == "jobs",
+            "force_approve": on_jobs, "search": tab == "jobs", "check_models": tab == "models",
         }
         return rules.get(action, True)
 
@@ -586,7 +698,7 @@ class InternDash(App):
 
     @on(DataTable.RowHighlighted)
     def _row_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        if event.row_key is None or event.row_key.value is None:
+        if event.row_key is None or event.row_key.value is None or not isinstance(event.data_table, JobTable):
             return
         job_id = int(event.row_key.value)
         try:
@@ -600,6 +712,12 @@ class InternDash(App):
         except NoMatches:  # event arrived while the screen was shutting down
             pass
 
+    @on(TabbedContent.TabActivated, "#main-tabs", pane="#models")
+    def _models_opened(self) -> None:
+        self.refresh_models()
+        if not self._models:
+            self.action_check_models()
+
     @on(TabbedContent.TabActivated)
     def _tab_activated(self, event: TabbedContent.TabActivated) -> None:
         if event.tabbed_content.id != "main-tabs":
@@ -609,7 +727,7 @@ class InternDash(App):
         if table:
             table.focus()
 
-    @on(Select.Changed)
+    @on(Select.Changed, "#f-status, #f-region, #f-role")
     def _filter_select(self, event: Select.Changed) -> None:
         self._refresh_jobs_only()
 
@@ -634,6 +752,8 @@ class InternDash(App):
         if isinstance(self.screen, ModalScreen):
             return
         self.query_one("#main-tabs", TabbedContent).active = tab
+        if tab == "models":
+            self.query_one("#models-table").focus()
 
     def action_cursor(self, where: str) -> None:
         table = self.table()

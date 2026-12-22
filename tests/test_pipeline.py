@@ -1,10 +1,12 @@
 """Offline tests: adapters parse saved API responses, filter and store behave."""
 
 import json
+import sys
 from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 
 from intern import sources
 from intern.core import Job, connect, load_config
@@ -536,12 +538,105 @@ def test_agy_runs_isolated(monkeypatch):
     assert Path(seen["cwd"]) != Path.cwd()
 
 
-@pytest.mark.parametrize("backend, expected", [("agy", "gemini-4-hydrogen-low"), ("claude", None), ("gemini", None)])
-def test_gmail_model_fits_backend(monkeypatch, backend, expected):
+@pytest.fixture
+def model_home(tmp_path, monkeypatch):
+    """A project folder with the default model settings, no models.yaml, and no old .env settings."""
+    from intern import models
+    monkeypatch.setattr(models, "ROOT", tmp_path)
+    (tmp_path / "models.example.yaml").write_text(
+        (Path(__file__).parents[1] / "models.example.yaml").read_text())
+    for key in ("LLM_BACKEND", "AGY_SCORE_MODEL", "AGY_TAILOR_MODEL", "AGY_CHECK_MODEL",
+                "GEMINI_MODEL", "CLAUDE_JUDGE_MODEL"):
+        monkeypatch.delenv(key, raising=False)
+    return tmp_path
+
+
+def test_model_settings_precedence(model_home, monkeypatch):
+    from intern import models
+    default = yaml.safe_load((model_home / "models.example.yaml").read_text())["steps"]
+    assert set(default) == set(models.STEPS)
+    assert models.resolve("score") == ("agy", default["score"]["model"])
+
+    # old .env settings still work
+    monkeypatch.setenv("AGY_SCORE_MODEL", "old-model")
+    assert models.resolve("score") == ("agy", "old-model")
+    monkeypatch.setenv("LLM_BACKEND", "gemini")
+    monkeypatch.setenv("GEMINI_MODEL", "g-model")
+    assert models.resolve("extract") == ("gemini", "g-model")
+
+    # models.yaml wins, and other content in it survives a save
+    (model_home / "models.yaml").write_text("backends:\n  mine: {type: command, command: [x], default_model: m1}\n")
+    models.set_step("score", "mine")
+    models.set_step("tailor", "mine", "llama:8b")
+    assert models.resolve("score") == ("mine", "m1") and models.resolve("tailor") == ("mine", "llama:8b")
+    assert models.resolve("check") == ("gemini", "g-model")
+    # arguments win; a model name never moves to another backend
+    assert models.resolve("tailor", model="z") == ("mine", "z")
+    assert models.resolve("tailor", backend="claude") == ("claude", "")
+
+    assert models.parse_spec("claude:opus", "score") == ("claude", "opus")
+    assert models.parse_spec("llama:8b", "score") == ("mine", "llama:8b")
+    with pytest.raises(SystemExit):
+        models.set_step("score", "nope")
+
+
+def test_model_list_and_status(model_home, monkeypatch):
+    from intern import models
+    out = "Fetching available models...\nvendor-a\tVendor A (High)\nvendor-b\tVendor B\n"
+    assert models.parse_model_list(out) == ["vendor-a", "vendor-b"]
+    assert models.status("agy", "gone", (["vendor-a"], True)) == "NOT AVAILABLE"
+    assert models.status("agy", "gone", (["vendor-a"], False)) == "not checked"
+    monkeypatch.setattr(models.shutil, "which", lambda _: None)
+    assert models.available("agy") == ([], False)
+
+
+def test_retired_model_stops_with_help(model_home, monkeypatch):
+    from intern import llm, models
+    models.set_step("score", "agy", "gone")
+
+    def fail(*a, **k):
+        raise RuntimeError("invalid model selection")
+    monkeypatch.setattr(llm, "ask_agy", fail)
+    monkeypatch.setattr(models, "available", lambda b: (["new-model"], True))
+    with pytest.raises(SystemExit, match="new-model"):
+        llm.ask("hi", llm.FactCheck, role="score")
+    models.set_step("score", "agy", "new-model")  # the model exists, so this is a normal error
+    with pytest.raises(RuntimeError):
+        llm.ask("hi", llm.FactCheck, role="score")
+
+
+@pytest.mark.parametrize("in_args", [False, True])
+def test_command_backend_runs_any_cli(model_home, monkeypatch, in_args):
+    from intern import llm
+    monkeypatch.setenv("JOOBLE_API_KEY", "sekret123")
+    code = ("import json, os, sys\ntext = sys.argv[2] if len(sys.argv) > 2 else sys.stdin.read()\n"
+            "print('Here you go:', json.dumps({'unsupported_claims': "
+            "[sys.argv[1], str('hi {model}' in text), str('JOOBLE_API_KEY' in os.environ)]}))")
+    script = model_home / "vendor.py"
+    script.write_text(code)
+    cmd = [sys.executable, str(script), "{model}"] + (["{prompt}"] if in_args else [])
+    (model_home / "models.yaml").write_text(yaml.safe_dump({
+        "backends": {"new-vendor": {"type": "command", "command": cmd}},
+        "steps": {"check": {"backend": "new-vendor", "model": "m9"}}}))
+    res, meta = llm.ask("hi {model}", llm.FactCheck, role="check")
+    assert res.unsupported_claims == ["m9", "True", "False"]
+    assert (meta.backend, meta.model) == ("new-vendor", "m9")
+
+
+def test_models_cli(model_home, monkeypatch):
+    from typer.testing import CliRunner
+    from intern import cli, models
+    monkeypatch.setattr(models, "available", lambda b: (["new-model"], True) if b == "agy" else ([], False))
+    run = lambda *a: CliRunner().invoke(cli.app, ["models", *a])
+    assert "NOT AVAILABLE" in run("list").output
+    assert run("set", "score", "agy", "typo").exit_code != 0
+    assert run("set", "all", "agy", "new-model").exit_code == 0
+    assert {models.resolve(s) for s in models.STEPS} == {("agy", "new-model")}
+
+
+def test_gmail_uses_extract_step(monkeypatch):
     from intern import gmail, llm
     seen = []
-    monkeypatch.setenv("LLM_BACKEND", backend)
-    monkeypatch.setattr(llm, "ask", lambda prompt, schema, **kw: (seen.append(kw["model"]), (gmail.ExtractedJobs(jobs=[]), None))[1])
-    gmail.extract_jobs_from_emails([{"urls": set(), "sender": "", "subject": "", "posted_at": "", "body": "x"}],
-                                   model="gemini-4-hydrogen-low")
-    assert seen == [expected]
+    monkeypatch.setattr(llm, "ask", lambda prompt, schema, **kw: (seen.append(kw), (gmail.ExtractedJobs(jobs=[]), None))[1])
+    gmail.extract_jobs_from_emails([{"urls": set(), "sender": "", "subject": "", "posted_at": "", "body": "x"}])
+    assert seen[0]["role"] == "extract" and "model" not in seen[0]

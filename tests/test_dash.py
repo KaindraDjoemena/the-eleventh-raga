@@ -79,7 +79,8 @@ def ids_in(table: JobTable) -> list[int]:
 
 # ---- startup & navigation ---------------------------------------------------------
 
-async def test_starts_on_empty_db(db_path):
+async def test_starts_on_empty_db(db_path, monkeypatch):
+    monkeypatch.setattr(dash.models, "available", lambda b: ([], False))
     app = InternDash(db_path=db_path)
     async with app.run_test() as pilot:
         await pilot.pause()
@@ -517,3 +518,34 @@ async def test_run_browser_exits_suspend_cleanly_on_error(populated, monkeypatch
         with pytest.raises(RuntimeError, match="code 3"):
             app.run_browser("u", {}, Path("cv.pdf"), Path("l.md"))
         assert events == ["suspend", "resume"]
+
+
+async def test_models_tab_changes_a_step(populated, tmp_path, monkeypatch):
+    from intern import models
+    (tmp_path / "models.example.yaml").write_text((Path(__file__).parents[1] / "models.example.yaml").read_text())
+    monkeypatch.setattr(models, "ROOT", tmp_path)
+    for key in ("LLM_BACKEND", "AGY_SCORE_MODEL", "AGY_TAILOR_MODEL", "AGY_CHECK_MODEL", "CLAUDE_JUDGE_MODEL"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(models, "available", lambda b: (["new-a", "new-b"], True) if b == "agy" else ([], False))
+    app = InternDash(db_path=populated)
+    async with app.run_test() as pilot:
+        await pilot.press("5")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        table = app.query_one("#models-table", DataTable)
+        assert table.row_count == len(models.STEPS)
+        assert str(table.get_row_at(0)[3]) == "NOT AVAILABLE"
+
+        await pilot.press("enter")
+        assert isinstance(app.screen, dash.ModelModal)
+        app.load_models()  # a check that ends while the dialog is open must not crash
+        await app.workers.wait_for_complete()
+        await pilot.press("down", "down", "enter")  # (default) -> new-a -> new-b
+        assert models.resolve("score") == ("agy", "new-b")
+        await pilot.pause()
+        assert str(table.get_row_at(0)[3]) == "ok"
+
+        await pilot.press("down", "enter")  # tailor: type a name that is not in the list
+        app.screen.query_one("#mm-model", Input).value = "typed"
+        await pilot.press("ctrl+s")
+        assert models.resolve("tailor") == ("agy", "typed")

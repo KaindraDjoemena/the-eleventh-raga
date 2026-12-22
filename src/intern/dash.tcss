@@ -49,3 +49,8 @@ ModalScreen { align: center middle; }
 .dialog-buttons Button { margin-left: 1; }
 #status-list { height: auto; max-height: 14; }
 #notes-area { height: 1fr; }
+
+/* Models */
+#models-table { height: 1fr; border: round $primary; }
+#models-info { height: 4; padding: 0 1; }
+#mm-list { height: auto; max-height: 14; }

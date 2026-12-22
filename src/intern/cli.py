@@ -11,15 +11,17 @@ from typing import Optional
 
 import typer
 
-from . import optimize, pipeline
+from . import models, optimize, pipeline
 from .render import find_upload
-from .core import DATA, PROFILE_DIR, PROMPTS_DIR, ROOT, STATUSES, connect, get_job, load_config, load_profile, now, update_job
+from .core import DATA, PROFILE_DIR, PROMPTS_DIR, ROOT, STATUSES, connect, get_job, load_config, load_profile, now, safe_error, update_job
 
 app = typer.Typer(help="Autonomous internship search -> apply pipeline.", no_args_is_help=True)
 companies_app = typer.Typer(help="Manage ATS companies polled by `fetch`.")
-bench_app = typer.Typer(help="Survey ground truth, 3x3 Gemini benchmark, and prompt optimization loop.")
+bench_app = typer.Typer(help="Survey ground truth, model benchmark, and prompt optimization loop.")
 app.add_typer(companies_app, name="companies")
 app.add_typer(bench_app, name="bench")
+models_app = typer.Typer(help="Choose the LLM backend and model for each step.", no_args_is_help=True)
+app.add_typer(models_app, name="models")
 
 
 @app.command()
@@ -101,7 +103,7 @@ def show(job_id: int):
 
 @app.command()
 def score(limit: Optional[int] = None, rescore: bool = False,
-          model: Optional[str] = typer.Option(None, help="Override model (e.g. gemini-4-neon-medium)."),
+          model: Optional[str] = typer.Option(None, help="Use this model for one run (see `intern models list`)."),
           batch_size: Optional[int] = typer.Option(None, help="Postings per LLM call.")):
     """LLM-score matched jobs against your profile."""
     n = pipeline.score(connect(), limit, rescore, model=model, batch_size=batch_size, log=typer.echo)
@@ -111,7 +113,7 @@ def score(limit: Optional[int] = None, rescore: bool = False,
 @app.command()
 def tailor(job_id: Optional[int] = typer.Argument(None),
            top: int = typer.Option(0, help="Tailor the N best scored jobs."),
-           model: Optional[str] = typer.Option(None, help="Override model (e.g. gemini-4-neon-high).")):
+           model: Optional[str] = typer.Option(None, help="Use this model for one run (see `intern models list`).")):
     """Write a tailored CV + cover letter for one job, or the top N."""
     db = connect()
     if job_id:
@@ -253,6 +255,56 @@ def companies_add(ats: str, slug: str):
     typer.echo(f"Added {ats}:{slug}")
 
 
+# ---------- LLM settings ----------
+
+@models_app.command("list")
+def models_list():
+    """Show the backend and model of each step, and check that each model still exists."""
+    cfg = models.load()
+    steps = {s: models.resolve(s) for s in cfg["steps"]}
+    listed = {b: models.available(b) for b in {b for b, _ in steps.values()}}
+    for step, (backend, model) in steps.items():
+        typer.echo(f"{step:<9} {backend:<10} {model or '(default)':<28} "
+                   f"{models.status(backend, model, listed[backend]):<16} {models.STEPS[step]}")
+    typer.echo(f"\nBackends: {', '.join(cfg['backends'])}. Change a step: intern models set <step> <backend> [model]")
+
+
+@models_app.command("available")
+def models_available(backend: str):
+    """List the models that a backend offers now."""
+    names, live = models.available(backend)
+    typer.echo("\n".join(names) or "No list available. Check the vendor's documentation.")
+    if names and not live:
+        typer.echo("(from the settings files, not checked with the vendor)")
+
+
+@models_app.command("set")
+def models_set(step: str = typer.Argument(..., help="A step from `intern models list`, or 'all'."),
+               backend: str = typer.Argument(...),
+               model: str = typer.Argument("", help="Empty = the backend's default model.")):
+    """Set the backend and model of one step, or of all steps."""
+    names, live = models.available(backend)
+    if model and live and model not in names:
+        raise typer.BadParameter(f"{backend} does not offer {model!r}. Available: {', '.join(names)}")
+    for s in (models.STEPS if step == "all" else [step]):
+        models.set_step(s, backend, model)
+        typer.echo(f"{s} -> {backend} {model or '(default)'}")
+
+
+@models_app.command("test")
+def models_test(step: str = typer.Argument("score")):
+    """Make one very small LLM call with the settings of a step."""
+    from . import llm
+    if step not in models.STEPS:
+        raise typer.BadParameter(f"step must be one of {', '.join(models.STEPS)}")
+    try:
+        _, meta = llm.ask("This is a connection test. Return an empty list.", llm.FactCheck, role=step, timeout=60)
+    except Exception as e:
+        typer.echo(f"FAILED: {safe_error(e)}")
+        raise typer.Exit(1)
+    typer.echo(f"OK: {meta.backend} {meta.model} ({meta.duration_seconds:.1f}s)")
+
+
 # ---------- Benchmark & Prompt Optimization ----------
 
 @bench_app.command("sample")
@@ -323,12 +375,12 @@ def bench_import_reviews(file: Path = typer.Option(optimize.BENCH_DEFAULT)):
 
 @bench_app.command("score")
 def bench_score(file: Path = typer.Option(optimize.BENCH_DEFAULT),
-                models: Optional[str] = typer.Option(None, help="Comma-separated agy models (default: all 9 Gemini 4 variants)."),
+                models: Optional[str] = typer.Option(None, help="Comma-separated models or backend:model (default: `benchmark` in models.yaml)."),
                 batch_size: int = 8,
                 workers: int = typer.Option(3, help="Parallel model evaluations."),
                 include_claude: bool = typer.Option(False, help="Also include `claude -p` as a reference row."),
                 prompt: Optional[Path] = typer.Option(None, help="Custom system prompt file.")):
-    """Benchmark the 3x3 Gemini model grid on your labeled survey set."""
+    """Compare models on your labeled survey set."""
     mlist = [m.strip() for m in models.split(",") if m.strip()] if models else None
     out_dir = optimize.benchmark_score_models(
         file, models=mlist, batch_size=batch_size, include_claude=include_claude,
@@ -340,8 +392,8 @@ def bench_score(file: Path = typer.Option(optimize.BENCH_DEFAULT),
 
 @bench_app.command("optimize")
 def bench_optimize(file: Path = typer.Option(optimize.BENCH_DEFAULT),
-                   model: str = typer.Option("gemini-4-hydrogen-medium", help="Target agy Gemini model to tune."),
-                   optimizer: str = typer.Option("claude", help="Optimizer backend: 'claude' (default) or 'agy'."),
+                   model: Optional[str] = typer.Option(None, help="Model or backend:model to tune (default: the score step)."),
+                   optimizer: Optional[str] = typer.Option(None, help="Optimizer backend (default: the optimize step)."),
                    optimizer_model: Optional[str] = typer.Option(None, help="Override optimizer model."),
                    iters: int = typer.Option(4, help="Number of optimization iterations."),
                    batch_size: int = 8,
@@ -369,11 +421,11 @@ def bench_apply_prompt(prompt_file: Path):
 
 @bench_app.command("tailor")
 def bench_tailor(file: Path = typer.Option(optimize.BENCH_DEFAULT),
-                 models: Optional[str] = typer.Option(None, help="Comma-separated agy models (default: 4 Gemini finalists)."),
+                 models: Optional[str] = typer.Option(None, help="Comma-separated models or backend:model (default: `benchmark` in models.yaml)."),
                  jobs: int = typer.Option(3, help="Number of want=yes jobs to draft."),
-                 judge: str = typer.Option("claude", help="Blind judge: 'claude' or 'none'."),
+                 judge: Optional[str] = typer.Option(None, help="Judge backend, or 'none' (default: the judge step)."),
                  judge_model: Optional[str] = typer.Option(None)):
-    """Generate CV + cover letters across Gemini finalists and blind-judge with `claude -p`."""
+    """Generate CVs and cover letters with several models and judge them blind."""
     mlist = [m.strip() for m in models.split(",") if m.strip()] if models else None
     out_dir = optimize.benchmark_tailor(
         file, models=mlist, n_jobs=jobs, judge=judge, judge_model=judge_model, log=typer.echo,

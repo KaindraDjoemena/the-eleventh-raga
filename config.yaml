@@ -1,4 +1,4 @@
-# Pipeline settings. Edit freely. Secrets go in .env, not here.
+# Pipeline settings. Edit freely. Secrets go in .env, and LLM choices go in models.yaml.
 
 # Title must match one of these (case-insensitive regex words) to count as an internship.
 intern_patterns:
@@ -56,7 +56,7 @@ sources:
   jobicy:     {enabled: true, count: 50, tags: [intern, internship]}
   remoteok:   {enabled: true}
   wwr:        {enabled: true}
-  gmail:      {enabled: true, label: job-alerts, days: 14, max_emails: 40, extract_model: gemini-4-hydrogen-low}
+  gmail:      {enabled: true, label: job-alerts, days: 14, max_emails: 40}
   simplify:   {enabled: true, repos: [SimplifyJobs/Summer2027-Internships]}
   ats:        {enabled: true}   # polls every company in the companies table (auto-discovered + seeds)
   adzuna:     {enabled: true, countries: [gb, us, sg, de, nl, au, ca, in], max_days_old: 30}

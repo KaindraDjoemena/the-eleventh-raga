@@ -53,15 +53,30 @@ uv run intern init
 
 You can use plain `uv sync` and skip Chromium. Then the drafts are HTML files, not PDF files, and `intern apply` does not work.
 
-### Choose an LLM backend
+### Choose your LLMs
 
-Set `LLM_BACKEND` in `.env`:
+Each step (score, tailor, fact-check, and so on) has its own backend and model.
 
-| Value | What it uses | What you need |
+| Backend | What it uses | What you need |
 |---|---|---|
 | `agy` (default) | The `agy` CLI with your Antigravity subscription | `agy` installed and signed in |
-| `gemini` | The Gemini API | `GEMINI_API_KEY` |
 | `claude` | The local `claude -p` command | Claude Code installed and signed in |
+| `gemini` | The Gemini API | `GEMINI_API_KEY` in `.env` |
+| Your own | Any CLI that takes a prompt and prints an answer | An entry in `models.yaml` |
+
+Change them in tab `5` of `intern-dash`, or with these commands:
+
+```bash
+uv run intern models list                       # the settings, and if each model still exists
+uv run intern models available agy              # what a backend offers now
+uv run intern models set score agy <model>      # change one step
+uv run intern models set all claude             # use one backend for everything
+uv run intern models test score                 # one very small LLM call
+```
+
+Vendors rename and retire models. If one of yours is gone, the tool stops, shows the names that exist, and tells you how to change it.
+
+Your choices are in `models.yaml`, which git ignores. To add a new vendor, add it under `backends:` in that file. `models.example.yaml` explains the format and has an example. You do not need to change the code.
 
 ### Add job sources
 
@@ -272,7 +287,7 @@ The dashboard does the full workflow in one screen. Press `?` for all keys.
 
 | Key | Action |
 |---|---|
-| `1` `2` `3` `4` | Overview, Review, Jobs, Tracker |
+| `1` `2` `3` `4` `5` | Overview, Review, Jobs, Tracker, Models |
 | `F` / `S` / `T` | Fetch / score the next 24 / tailor the top 5 |
 | `j` / `k` | Move down / up |
 | `a` / `x` | Approve / skip |
@@ -295,7 +310,7 @@ exec "$INTERN_HOME/.venv/bin/intern-dash" "$@"
 
 The default scoring prompt is `prompts/score_system.example.txt`. It takes your facts from `profile.yaml`. To change it, copy it to `prompts/score_system.txt` and edit the copy. The tool uses the copy if it exists, and git ignores it.
 
-You can also tune the prompt against your own decisions. `bench score` and `bench optimize` need the `agy` CLI. `bench optimize` also uses `claude` by default.
+You can also tune the prompt against your own decisions. The models to compare are under `benchmark:` in `models.example.yaml`. Put your own list in `models.yaml`. The `optimize` step uses `claude` by default.
 
 ```bash
 uv run intern bench sample             # 20 real postings and 6 test cases
