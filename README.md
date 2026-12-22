@@ -241,7 +241,11 @@ For each draft:
 4. Open the original posting. Check that it is still open and that you are eligible.
 5. Approve or reject the draft.
 
-If a draft is wrong because a fact is missing, add the fact to your profile or master CV. Then run `intern tailor <id>` again. This replaces the draft. Changes to `cv.md` alone do not change the PDF.
+If a draft is wrong because a fact is missing, add the fact to your profile or master CV. Then run `intern tailor <id>` again. This replaces the draft.
+
+You can also edit `cv.md` or `cover_letter.md` yourself. Then run `uv run intern fit <id>` to rebuild the PDFs.
+
+The CV must fit on one page. The tool first uses slightly smaller text. If that is not enough, an LLM shortens the CV and the fact-check runs again. The long version stays in `cv.long.md`.
 
 ### Step 5: Apply
 

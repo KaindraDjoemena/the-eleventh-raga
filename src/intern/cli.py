@@ -129,6 +129,20 @@ def tailor(job_id: Optional[int] = typer.Argument(None),
 
 
 @app.command()
+def fit(job_id: Optional[int] = typer.Argument(None),
+        all_: bool = typer.Option(False, "--all", help="Every drafted and approved job.")):
+    """Rebuild the PDFs from cv.md and cover_letter.md, with the CV on one page. Use it after you edit them."""
+    db = connect()
+    if not job_id and not all_:
+        raise typer.BadParameter("give a job id, or --all")
+    ids = [job_id] if job_id else [r["id"] for r in db.execute(
+        "SELECT id FROM jobs WHERE status IN ('drafted','approved') AND app_dir IS NOT NULL ORDER BY score DESC")]
+    for i in ids:
+        result = pipeline.fit(db, i, log=typer.echo)
+        typer.echo(f"#{i} {result}" + (" and checked again. Review it: status is now 'drafted'." if result == "shortened" else ""))
+
+
+@app.command()
 def review():
     """Go through drafted applications: approve, reject or skip."""
     db = connect()

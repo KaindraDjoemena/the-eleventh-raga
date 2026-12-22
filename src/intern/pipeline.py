@@ -15,7 +15,7 @@ from .core import (
     APPS_DIR, DATA, Job, get_job, insert_job, load_config, load_master_cv, load_profile, now, safe_error, update_job,
 )
 from .filter import Filter
-from .render import doc_stem, write_doc
+from .render import doc_stem, pdf_pages, write_doc
 
 
 def store(db: sqlite3.Connection, jobs: list[Job], flt: Filter, found_via: str) -> dict:
@@ -263,6 +263,55 @@ def screen(db: sqlite3.Connection, job_id: int, profile: dict, log=print) -> boo
     return s.verdict != "blocked"
 
 
+def write_cv(job, out: Path, name: str, cv_md: str, log=print) -> tuple[Path, str]:
+    """Write the CV on one page: smaller text first, then a shorter text. Returns (upload file, final Markdown)."""
+    render = lambda md: write_doc(md, out, "cv", f"{name} - CV", file_stem=doc_stem(name, job["title"], "cv"), one_page=True)
+    path = render(cv_md)
+    limit = llm.CV_WORDS
+    for _ in range(2):
+        if (pdf_pages(path) or 1) <= 1:
+            break
+        short = llm.shorten_cv(cv_md, job, limit)
+        limit -= 60
+        if added := llm.new_numbers(cv_md, short):
+            log(f"  #{job['id']} shorter CV refused: it changed numbers ({', '.join(added)})")
+            continue
+        cv_md, path = short, render(short)
+    if (pdf_pages(path) or 1) > 1:
+        log(f"  #{job['id']} the CV is still longer than one page. Shorten cv.md, then run `intern fit {job['id']}`.")
+    return path, cv_md
+
+
+def write_fact_check(out: Path, issues: list[str]) -> None:
+    (out / "fact_check.md").write_text(
+        "No unsupported claims found.\n" if not issues else
+        "# Check these claims before sending\n\n" + "\n".join(f"- {x}" for x in issues))
+
+
+def fit(db: sqlite3.Connection, job_id: int, log=print) -> str:
+    """Rebuild the documents of a draft from its Markdown files, with the CV on one page.
+    Returns 'same text' or 'shortened'. A shortened CV is checked again and needs a new review."""
+    job = get_job(db, job_id)
+    if job["status"] not in ("drafted", "approved") or not job["app_dir"]:
+        raise SystemExit(f"#{job_id} has no draft that you can still change (status: {job['status']}).")
+    out, profile = Path(job["app_dir"]), load_profile()
+    name = profile.get("name", "CV")
+    before = (out / "cv.md").read_text()
+    letter = (out / "cover_letter.md").read_text()
+    cv, after = write_cv(job, out, name, before, log)
+    write_doc(letter, out, "cover_letter", f"{name} - Cover letter", file_stem=doc_stem(name, job["title"], "cover_letter"))
+    (out / "ats_check.md").write_text(ats_check.format_ats_report(ats_check.ats_check(job, profile, after, cv)))
+    if after == before:
+        return "same text"
+    (out / "cv.long.md").write_text(before)
+    answers = (out / "form_answers.md").read_text() if (out / "form_answers.md").exists() else ""
+    draft = llm.Draft(cv_markdown=after, cover_letter_markdown=letter,
+                      form_answers=[llm.QA(question="All form answers", answer=answers)])
+    write_fact_check(out, llm.fact_check(draft, profile, load_master_cv(), job=job))
+    update_job(db, job_id, status="drafted")
+    return "shortened"
+
+
 def tailor(db: sqlite3.Connection, job_id: int, model: str | None = None, log=print, force: bool = False) -> bool:
     """Draft documents for one job. Returns False if the eligibility check blocks it (force skips the check)."""
     job = get_job(db, job_id)
@@ -279,10 +328,9 @@ def tailor(db: sqlite3.Connection, job_id: int, model: str | None = None, log=pr
     out.mkdir(parents=True, exist_ok=True)
 
     draft = llm.tailor(job, profile, master, model=model)
-    issues = llm.fact_check(draft, profile, master)
     name = profile.get("name", "CV")
-    cv = write_doc(draft.cv_markdown, out, "cv", f"{name} - CV",
-                   file_stem=doc_stem(name, job["title"], "cv"))
+    cv, draft.cv_markdown = write_cv(job, out, name, draft.cv_markdown, log)
+    issues = llm.fact_check(draft, profile, master, job=job)  # after shortening: check what you send
     write_doc(draft.cover_letter_markdown, out, "cover_letter", f"{name} - Cover letter",
               file_stem=doc_stem(name, job["title"], "cover_letter"))
     (out / "form_answers.md").write_text("\n\n".join(f"**{qa.question}**\n{qa.answer}" for qa in draft.form_answers))
@@ -290,9 +338,7 @@ def tailor(db: sqlite3.Connection, job_id: int, model: str | None = None, log=pr
     (out / "job.md").write_text(
         f"# {job['title']} @ {job['company']}\n\n{job['location']} · {job['url']}\n\n"
         f"{score_block}{job['description'] or ''}")
-    (out / "fact_check.md").write_text(
-        "No unsupported claims found.\n" if not issues else
-        "# Check these claims before sending\n\n" + "\n".join(f"- {x}" for x in issues))
+    write_fact_check(out, issues)
     ats_res = ats_check.ats_check(job, profile, draft.cv_markdown, cv)
     (out / "ats_check.md").write_text(ats_check.format_ats_report(ats_res))
     update_job(db, job_id, status="drafted", app_dir=str(out))  # never touch user notes

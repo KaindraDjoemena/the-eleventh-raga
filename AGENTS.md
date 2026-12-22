@@ -122,6 +122,7 @@ Tell the user:
 
 - Code is in `src/intern/`. `cli.py` has the commands, `pipeline.py` the steps, `sources.py` the job sources, `models.py` the LLM settings, `llm.py` the LLM calls, and `dash.py` the dashboard.
 - Run `uv run pytest -q` after each change. Tests must not call the network or an LLM.
+- A CV must be one page. `intern fit <id>` rebuilds the PDFs after a manual edit.
 - Never cut a posting before scoring or screening. Cut text hid a "PhD only" rule before.
 - Do not put model names in the code. They belong in `models.example.yaml`.
 - `INTERN_HOME` sets the project folder. If it is not set, the tool looks for `config.yaml` in the current folder and its parents.

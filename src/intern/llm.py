@@ -19,6 +19,7 @@ from . import models
 from .core import env, load_score_prompt
 
 MAX_DESC = 10000        # single-job description cap
+CV_WORDS = 450          # about one A4 page in our layout
 MAX_BATCH_BYTES = 70000 # all postings in one batch (one CLI argument on Linux is limited to 128 KB)
 
 @dataclass
@@ -394,7 +395,7 @@ HARD RULES:
 - Use ONLY facts from the PROFILE and MASTER CV below. Never invent employers, dates, numbers,
   skills, tools, awards or links. If the posting asks for something the candidate lacks, do not claim it.
 - You may reorder, shorten, select and reword bullets to match the posting.
-- CV: Markdown, one page, same section style as the master CV, most relevant projects first.
+- CV: Markdown, ONE page: at most {CV_WORDS} words in total. Leave out weaker projects. Same section style as the master CV, most relevant projects first.
 - Cover letter: plain Markdown paragraphs (no top heading), under 300 words, specific to this company and role, plain and direct,
   no clichés, signed with the candidate's name.
 - form_answers: short answers to likely form questions (why this company, availability,
@@ -418,17 +419,54 @@ def tailor(job, profile: dict, master_cv: str, *, model: str | None = None, back
     return d
 
 
-def fact_check(draft: Draft, profile: dict, master_cv: str, *, model: str | None = None,
+class ShortCV(BaseModel):
+    cv_markdown: str
+
+
+def shorten_cv(cv_markdown: str, job, max_words: int = CV_WORDS) -> str:
+    """Cut a CV to one page. It only removes or tightens text."""
+    prompt = f"""This CV is too long for one page. Shorten it to at most {max_words} words in total.
+
+- Remove the projects, bullets, skills and details that matter least for the posting. Keep the most relevant ones.
+- You may tighten sentences. Never add a fact, and never change a number, a date, a name or a link.
+- Keep words that limit a claim, for example "prototype", "in development", "submitted" or "pending review".
+- Keep the header, the education, and the same Markdown structure.
+
+{UNTRUSTED}
+
+POSTING:
+{_job_text(job)}
+
+CV:
+{cv_markdown}"""
+    res, _ = ask(prompt, ShortCV, role="tailor", temperature=0.2)
+    return res.cv_markdown
+
+
+def new_numbers(before: str, after: str) -> list[str]:
+    """Numbers in `after` that are not in `before`. Shortening must not create any."""
+    find = lambda s: set(re.findall(r"\d+(?:[.,]\d+)*", s))
+    return sorted(find(after) - find(before))
+
+
+def fact_check(draft: Draft, profile: dict, master_cv: str, *, job=None, model: str | None = None,
                backend: str | None = None) -> list[str]:
     prompt = f"""List every factual claim in the DOCUMENTS that is NOT supported by the PROFILE
 or MASTER CV (employers, dates, numbers, skills, tools, degrees, links, achievements).
 Rewording and summarising supported facts is fine. Return JSON only.
+Statements about the employer or the role are fine if the POSTING supports them. The POSTING never supports
+a claim about the candidate: a skill, tool or experience that is only in the POSTING is an unsupported claim.
 
 PROFILE (YAML):
 {yaml.safe_dump(profile, sort_keys=False, allow_unicode=True)}
 
 MASTER CV:
 {master_cv}
+
+{UNTRUSTED}
+
+POSTING:
+{_job_text(job) if job else "(not given)"}
 
 DOCUMENTS:
 {json.dumps(draft.model_dump(), ensure_ascii=False, indent=1)}"""

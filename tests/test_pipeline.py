@@ -739,3 +739,51 @@ def test_screen_step_follows_check_in_old_settings(model_home):
     assert models.resolve("screen") == ("claude", "sonnet")
     models.set_step("screen", "claude", "haiku")
     assert models.resolve("screen") == ("claude", "haiku")
+
+
+def test_cv_is_cut_to_one_page_and_checked_again(tmp_path, flt, monkeypatch):
+    from intern import llm, pipeline
+    db = connect(tmp_path / "t.db")
+    store(db, [J("Software Intern", location="Worldwide", remote=True, company="C")], flt, "test")
+    job_id = db.execute("SELECT id FROM jobs").fetchone()["id"]
+    out = tmp_path / "app"
+    out.mkdir()
+    (out / "cv.md").write_text("long 40 students")
+    (out / "cover_letter.md").write_text("letter")
+    db.execute("UPDATE jobs SET status='approved', app_dir=? WHERE id=?", (str(out), job_id))
+    checked = []
+    monkeypatch.setattr(pipeline, "load_profile", lambda: {"name": "Alex"})
+    monkeypatch.setattr(pipeline, "load_master_cv", lambda: "m")
+
+    def fake_doc(md, d, stem, title, file_stem=None, one_page=False):
+        (d / f"{stem}.md").write_text(md)
+        return d / f"{len(md)}.pdf"
+    monkeypatch.setattr(pipeline, "write_doc", fake_doc)
+    monkeypatch.setattr(pipeline, "pdf_pages", lambda p: 2 if int(p.stem) > 10 else 1)
+    monkeypatch.setattr(llm, "fact_check", lambda d, p, m, job=None: checked.append(d.cv_markdown) or [])
+    answers = iter(["41 pupils", "40 pupils"])  # the first one changes a number and must be refused
+    monkeypatch.setattr(llm, "shorten_cv", lambda *a, **k: next(answers))
+
+    assert pipeline.fit(db, job_id, log=lambda *_: None) == "shortened"
+    assert (out / "cv.md").read_text() == "40 pupils" and (out / "cv.long.md").read_text() == "long 40 students"
+    assert checked == ["40 pupils"]
+    assert db.execute("SELECT status FROM jobs").fetchone()["status"] == "drafted"  # needs a new review
+    db.execute("UPDATE jobs SET status='approved'")
+    assert pipeline.fit(db, job_id, log=lambda *_: None) == "same text"
+    assert db.execute("SELECT status FROM jobs").fetchone()["status"] == "approved"
+    db.execute("UPDATE jobs SET status='applied'")
+    with pytest.raises(SystemExit):
+        pipeline.fit(db, job_id)
+
+
+def test_bullets_without_blank_line_become_a_list():
+    from intern.render import to_html
+    out = to_html("**Job**, Org\n- Built A\n- Built B\n\n- C\n  more c\n- D", "t")
+    assert out.count("<li>") == 4 and "- Built" not in out
+
+
+def test_letter_layout_keeps_the_signature_on_its_own_line():
+    from intern.render import to_html
+    out = to_html("Hello, I apply.\n\nSincerely,\nAlex", "t", letter=True)
+    assert "Sincerely,<br />" in out and "24mm" in out
+    assert "24mm" not in to_html("x", "t")
