@@ -194,7 +194,8 @@ def extract_jobs_from_emails(emails: list[dict], *, model: str | None = None) ->
     """Use fast structured LLM extraction over cleaned job-alert emails; verify every URL."""
     if not emails:
         return []
-    mdl = model or env("AGY_CHECK_MODEL") or "gemini-4-hydrogen-low"
+    # These are agy model names. Other backends use their own model setting.
+    mdl = (model or env("AGY_CHECK_MODEL") or "gemini-4-hydrogen-low") if llm._backend() == "agy" else None
     all_jobs: list[Job] = []
 
     # Process in small batches staying safely under ~45 KB per prompt.

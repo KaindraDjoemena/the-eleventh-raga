@@ -534,3 +534,14 @@ def test_agy_runs_isolated(monkeypatch):
     llm.ask_agy("hi", llm.FactCheck, "m")
     assert "--sandbox" in seen["cmd"] and "GMAIL_APP_PASSWORD" not in seen["env"]
     assert Path(seen["cwd"]) != Path.cwd()
+
+
+@pytest.mark.parametrize("backend, expected", [("agy", "gemini-4-hydrogen-low"), ("claude", None), ("gemini", None)])
+def test_gmail_model_fits_backend(monkeypatch, backend, expected):
+    from intern import gmail, llm
+    seen = []
+    monkeypatch.setenv("LLM_BACKEND", backend)
+    monkeypatch.setattr(llm, "ask", lambda prompt, schema, **kw: (seen.append(kw["model"]), (gmail.ExtractedJobs(jobs=[]), None))[1])
+    gmail.extract_jobs_from_emails([{"urls": set(), "sender": "", "subject": "", "posted_at": "", "body": "x"}],
+                                   model="gemini-4-hydrogen-low")
+    assert seen == [expected]

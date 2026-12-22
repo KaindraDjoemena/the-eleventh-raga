@@ -23,6 +23,14 @@ The commands are `intern` (command line) and `intern-dash` (full-screen dashboar
 9. [Privacy and safety](#9-privacy-and-safety)
 10. [Development](#10-development)
 
+## Quick start with a coding agent
+
+Clone the repo, open your coding agent in the folder, and tell it:
+
+> Read AGENTS.md and set up this project for me.
+
+The agent installs the tool, interviews you, and writes your profile and master CV. You sign in to your LLM backend, put your keys in `.env`, and submit each application yourself. To do the setup by hand, follow the sections below.
+
 ## 1. Set up
 
 You need:
