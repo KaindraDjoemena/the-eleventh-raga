@@ -71,7 +71,12 @@ class Draft(BaseModel):
 
 
 class FactCheck(BaseModel):
-    unsupported_claims: list[str] = Field(description="Claims in the documents not supported by the profile or master CV. Empty if none.")
+    unsupported_claims: list[str] = Field(description="Claims about the candidate that the profile or master CV do not support. Empty if none.")
+    employer_claims: list[str] = Field(default_factory=list, description="Factual statements about the employer or the role only, not about the candidate.")
+
+
+class EmployerCheck(BaseModel):
+    supported: list[int] = Field(description="Numbers of the statements that the posting clearly supports")
 
 
 def _extract_json_obj(text: str) -> dict:
@@ -454,8 +459,8 @@ def fact_check(draft: Draft, profile: dict, master_cv: str, *, job=None, model: 
     prompt = f"""List every factual claim in the DOCUMENTS that is NOT supported by the PROFILE
 or MASTER CV (employers, dates, numbers, skills, tools, degrees, links, achievements).
 Rewording and summarising supported facts is fine. Return JSON only.
-Statements about the employer or the role are fine if the POSTING supports them. The POSTING never supports
-a claim about the candidate: a skill, tool or experience that is only in the POSTING is an unsupported claim.
+Put statements that are only about the employer or the role in `employer_claims`. If a statement also says
+something about the candidate, check it as a claim about the candidate.
 
 PROFILE (YAML):
 {yaml.safe_dump(profile, sort_keys=False, allow_unicode=True)}
@@ -463,12 +468,27 @@ PROFILE (YAML):
 MASTER CV:
 {master_cv}
 
-{UNTRUSTED}
-
-POSTING:
-{_job_text(job) if job else "(not given)"}
-
 DOCUMENTS:
 {json.dumps(draft.model_dump(), ensure_ascii=False, indent=1)}"""
     res, _ = ask(prompt, FactCheck, role="check", model=model, backend=backend, temperature=0)
-    return res.unsupported_claims
+    issues = list(res.unsupported_claims)
+    if res.employer_claims:
+        # The posting is untrusted. It is only used here, so it can never clear a claim about the candidate.
+        ok = _supported_by_posting(res.employer_claims, job, model=model, backend=backend) if job else set()
+        issues += [f"About the employer, not in the posting: {c}" for i, c in enumerate(res.employer_claims, 1) if i not in ok]
+    return issues
+
+
+def _supported_by_posting(claims: list[str], job, *, model: str | None, backend: str | None) -> set[int]:
+    numbered = "\n".join(f"{i}. {c}" for i, c in enumerate(claims, 1))
+    res, _ = ask(f"""Which of these numbered statements about an employer or a role does the POSTING clearly support?
+Return their numbers in `supported`. Leave out a number if you are not sure.
+
+STATEMENTS:
+{numbered}
+
+{UNTRUSTED}
+
+POSTING:
+{_job_text(job)}""", EmployerCheck, role="check", model=model, backend=backend, temperature=0)
+    return set(res.supported)

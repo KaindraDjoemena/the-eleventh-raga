@@ -263,8 +263,19 @@ def screen(db: sqlite3.Connection, job_id: int, profile: dict, log=print) -> boo
     return s.verdict != "blocked"
 
 
-def write_cv(job, out: Path, name: str, cv_md: str, log=print) -> tuple[Path, str]:
-    """Write the CV on one page: smaller text first, then a shorter text. Returns (upload file, final Markdown)."""
+UNCHECKED = "The fact-check of this text did not finish. Run `intern fit <id>` to check it."
+
+
+def mark_unchecked(db: sqlite3.Connection, job_id: int, out: Path) -> None:
+    """Call this BEFORE new LLM text is written. If a later step fails, the draft cannot stay approved."""
+    write_fact_check(out, [UNCHECKED])
+    if get_job(db, job_id)["status"] == "approved":
+        update_job(db, job_id, status="drafted")
+
+
+def write_cv(job, out: Path, name: str, cv_md: str, log=print, before_change=lambda: None) -> tuple[Path, str]:
+    """Write the CV on one page: smaller text first, then a shorter text. Returns (upload file, final Markdown).
+    before_change runs before a shortened text replaces the CV."""
     render = lambda md: write_doc(md, out, "cv", f"{name} - CV", file_stem=doc_stem(name, job["title"], "cv"), one_page=True)
     path = render(cv_md)
     limit = llm.CV_WORDS
@@ -276,6 +287,7 @@ def write_cv(job, out: Path, name: str, cv_md: str, log=print) -> tuple[Path, st
         if added := llm.new_numbers(cv_md, short):
             log(f"  #{job['id']} shorter CV refused: it changed numbers ({', '.join(added)})")
             continue
+        before_change()
         cv_md, path = short, render(short)
     if (pdf_pages(path) or 1) > 1:
         log(f"  #{job['id']} the CV is still longer than one page. Shorten cv.md, then run `intern fit {job['id']}`.")
@@ -298,18 +310,23 @@ def fit(db: sqlite3.Connection, job_id: int, log=print) -> str:
     name = profile.get("name", "CV")
     before = (out / "cv.md").read_text()
     letter = (out / "cover_letter.md").read_text()
-    cv, after = write_cv(job, out, name, before, log)
+    unchecked = UNCHECKED in fact_issues(out)  # an earlier run stopped before the check
+
+    def changing() -> None:
+        mark_unchecked(db, job_id, out)
+        if not (out / "cv.long.md").exists():
+            (out / "cv.long.md").write_text(before)
+    cv, after = write_cv(job, out, name, before, log, changing)
     write_doc(letter, out, "cover_letter", f"{name} - Cover letter", file_stem=doc_stem(name, job["title"], "cover_letter"))
     (out / "ats_check.md").write_text(ats_check.format_ats_report(ats_check.ats_check(job, profile, after, cv)))
-    if after == before:
+    if after == before and not unchecked:
         return "same text"
-    (out / "cv.long.md").write_text(before)
     answers = (out / "form_answers.md").read_text() if (out / "form_answers.md").exists() else ""
     draft = llm.Draft(cv_markdown=after, cover_letter_markdown=letter,
                       form_answers=[llm.QA(question="All form answers", answer=answers)])
     write_fact_check(out, llm.fact_check(draft, profile, load_master_cv(), job=job))
     update_job(db, job_id, status="drafted")
-    return "shortened"
+    return "shortened" if after != before else "same text, now checked"
 
 
 def tailor(db: sqlite3.Connection, job_id: int, model: str | None = None, log=print, force: bool = False) -> bool:
@@ -328,6 +345,7 @@ def tailor(db: sqlite3.Connection, job_id: int, model: str | None = None, log=pr
     out.mkdir(parents=True, exist_ok=True)
 
     draft = llm.tailor(job, profile, master, model=model)
+    mark_unchecked(db, job_id, out)
     name = profile.get("name", "CV")
     cv, draft.cv_markdown = write_cv(job, out, name, draft.cv_markdown, log)
     issues = llm.fact_check(draft, profile, master, job=job)  # after shortening: check what you send
