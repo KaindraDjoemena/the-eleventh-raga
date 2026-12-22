@@ -55,7 +55,7 @@ You can use plain `uv sync` and skip Chromium. Then the drafts are HTML files, n
 
 ### Choose your LLMs
 
-Each step (score, tailor, fact-check, and so on) has its own backend and model.
+Each step (score, eligibility check, tailor, fact-check, and so on) has its own backend and model.
 
 | Backend | What it uses | What you need |
 |---|---|---|
@@ -200,7 +200,7 @@ uv run intern list --min-score 65
 uv run intern show <id>
 ```
 
-The score is from 0 to 100. A job that you are not eligible for gets 20 or less. `show` prints the reasons, the matched skills, the gaps, and the red flags.
+The scorer reads the full posting. The score is from 0 to 100. A job that you are not eligible for gets 20 or less. `show` prints the reasons, the matched skills, the gaps, and the red flags.
 
 ### Step 3: Tailor
 
@@ -208,6 +208,13 @@ The score is from 0 to 100. A job that you are not eligible for gets 20 or less.
 uv run intern tailor --top 5       # the best scored jobs
 uv run intern tailor <id>          # one job
 ```
+
+Before each draft, a cheap eligibility check reads the full posting again. It looks only for hard blockers: degree level, graduation date, citizenship or work permit, on-site only, and impossible dates.
+
+- **Blocked:** you get no draft. The tool shows the exact sentence from the posting, and the score becomes 20 or less. With `--top`, the next best job takes its place. To draft the job anyway, use `intern tailor <id> --force`.
+- **Unclear:** you get a draft and a warning. Check the point yourself before you apply.
+
+The check can be wrong, so you must still read the posting. Its model is the `screen` step in the Models tab.
 
 Each draft gets a folder in `data/applications/`:
 

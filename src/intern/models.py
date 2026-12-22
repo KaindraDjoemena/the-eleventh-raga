@@ -16,6 +16,7 @@ from .core import ROOT, SECRET_KEYS, env
 
 STEPS = {
     "score": "Score postings",
+    "screen": "Check eligibility before a draft",
     "tailor": "Write CV and cover letter",
     "check": "Fact-check drafts",
     "extract": "Read job-alert emails",
@@ -52,10 +53,11 @@ def _apply_old_env(cfg: dict) -> None:
         cfg["backends"]["claude"]["default_model"] = v
     backend = env("LLM_BACKEND").lower()
     if backend and backend != "agy":
-        for step in ("score", "tailor", "check", "extract"):
+        for step in ("score", "screen", "tailor", "check", "extract"):
             cfg["steps"][step] = {"backend": backend, "model": ""}
         return
-    for step, key in (("score", "AGY_SCORE_MODEL"), ("tailor", "AGY_TAILOR_MODEL"), ("check", "AGY_CHECK_MODEL")):
+    for step, key in (("score", "AGY_SCORE_MODEL"), ("tailor", "AGY_TAILOR_MODEL"), ("check", "AGY_CHECK_MODEL"),
+                      ("screen", "AGY_CHECK_MODEL")):
         if v := env(key):
             cfg["steps"][step] = {"backend": "agy", "model": v}
 
@@ -69,7 +71,10 @@ def load() -> dict:
     user = _read(user_path())
     for name, b in (user.get("backends") or {}).items():
         cfg["backends"][name] = {**cfg["backends"].get(name, {}), **(b or {})}
-    for step, s in (user.get("steps") or {}).items():
+    steps = dict(user.get("steps") or {})
+    if "check" in steps and "screen" not in steps:  # files made before the screen step existed
+        steps["screen"] = steps["check"]
+    for step, s in steps.items():
         if step not in STEPS:
             raise SystemExit(f"models.yaml: unknown step {step!r}. Use one of: {', '.join(STEPS)}.")
         s = s or {}

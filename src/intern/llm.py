@@ -8,7 +8,9 @@ import shutil
 import subprocess
 import tempfile
 import time
+import unicodedata
 from dataclasses import dataclass
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -17,7 +19,7 @@ from . import models
 from .core import env, load_score_prompt
 
 MAX_DESC = 10000        # single-job description cap
-MAX_BATCH_DESC = 3500   # per-job cap in batch mode (keeps CLI arg safely under 128 KB)
+MAX_BATCH_BYTES = 70000 # all postings in one batch (one CLI argument on Linux is limited to 128 KB)
 
 @dataclass
 class CallMeta:
@@ -48,6 +50,12 @@ class BatchScoreItem(Score):
 
 class BatchScore(BaseModel):
     results: list[BatchScoreItem]
+
+
+class Screen(BaseModel):
+    verdict: Literal["ok", "unclear", "blocked"]
+    quote: str = Field(description="If blocked: the exact sentence from the posting, copied verbatim. Otherwise empty.")
+    reason: str = Field(description="One short sentence. If ok: empty.")
 
 
 class QA(BaseModel):
@@ -134,6 +142,11 @@ def ask_claude(prompt: str, schema: type[BaseModel], model: str = "", timeout: i
         "--json-schema", json.dumps(schema.model_json_schema()),
         "--no-session-persistence",
         "--tools", "",
+        # Leave out the user's CLAUDE.md, plugins and MCP servers. They change the writing style
+        # of the CV and cost about 30k tokens per call.
+        "--setting-sources", "",
+        "--strict-mcp-config",
+        "--system-prompt", "You are a careful assistant. Follow the user's instructions exactly.",
     ]
     if model:
         cmd += ["--model", model]
@@ -288,11 +301,74 @@ def score(job, profile: dict, *, model: str | None = None, backend: str | None =
     return s
 
 
+def make_batches(jobs: list, size: int) -> list[list]:
+    """Groups of up to `size` jobs whose full text fits in one call."""
+    batches, total = [], 0
+    for job in jobs:
+        n = len(_job_text(job).encode())
+        if not batches or len(batches[-1]) >= size or total + n > MAX_BATCH_BYTES:
+            batches.append([])
+            total = 0
+        batches[-1].append(job)
+        total += n
+    return batches
+
+
+def quote_in_text(quote: str, text: str) -> bool:
+    """True if the quote is really in the text. Ignores case and punctuation; '...' can join two parts."""
+    def words(s: str) -> str:  # keeps letters of every script, unlike core.norm()
+        return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", s).lower()).strip()
+
+    haystack = f" {words(text)} "
+    parts = [words(p) for p in re.split(r"\.{3}|…", quote)]
+    parts = [p for p in parts if p]
+    return bool(parts) and all(f" {p} " in haystack for p in parts)
+
+
+def screen(job, profile: dict, *, model: str | None = None, backend: str | None = None) -> Screen:
+    """Look for hard blockers in the full posting. A blocker needs a quote that is really in the posting."""
+    facts = {k: profile[k] for k in ("location", "timezone", "work_authorization", "availability", "education")
+             if profile.get(k)}
+    text = _job_text(job)
+    prompt = f"""Decide if this candidate is allowed to apply for this internship. Judge eligibility only, not skill fit.
+
+verdict="blocked" ONLY if the posting states a hard requirement that the candidate facts clearly fail:
+- a degree level or enrollment that the candidate does not have (for example a current PhD student),
+- a graduation date or a student status that the candidate does not meet,
+- a citizenship, residency, security clearance or work permit that the candidate does not have,
+- presence at an office where the candidate cannot work, when the posting excludes remote work,
+- dates or a duration that are fixed and impossible for the candidate.
+Then copy the exact sentence into `quote`, word for word.
+
+NOT a blocker: "preferred", "nice to have" or "ideally"; missing skills or years of experience; several accepted
+degree levels when one of them fits; a city or country in the location field when the job is also marked remote.
+
+verdict="unclear" if something can be a problem but the posting does not state it as a firm rule. Say what to ask.
+Use "unclear", not "blocked", for a remote job that names a country ("remote, anywhere in the U.S.") but states no
+citizenship, work authorization or physical presence rule.
+verdict="ok" in all other cases.
+
+CANDIDATE FACTS (YAML):
+{yaml.safe_dump(facts, sort_keys=False, allow_unicode=True)}
+
+{UNTRUSTED}
+
+POSTING:
+{text}"""
+    s, _ = ask(prompt, Screen, role="screen", model=model, backend=backend, temperature=0)
+    if s.verdict == "blocked" and not quote_in_text(s.quote, text):
+        return Screen(verdict="unclear", quote="", reason=f"Possible blocker, but the quote is not in the posting: {s.reason}")
+    return s
+
+
 def score_batch(jobs: list, profile: dict, *, model: str | None = None, backend: str | None = None,
                 system_prompt: str | None = None) -> tuple[dict[int, Score], CallMeta]:
     sys_prompt = system_prompt or load_score_prompt()
-    per_desc = max(1500, min(MAX_BATCH_DESC, 55000 // max(1, len(jobs))))
-    blocks = "\n\n---\n\n".join(_job_text(j, per_desc) for j in jobs)
+    texts = [_job_text(j) for j in jobs]
+    if len(jobs) > 1 and sum(len(t.encode()) for t in texts) > MAX_BATCH_BYTES:
+        # Cut text can hide a rule such as "PhD only". Raise, so that the caller scores one by one.
+        raise ValueError("batch too large; use make_batches()")
+    blocks = "\n\n---\n\n".join(texts)
     ids = [int(j["id"]) for j in jobs]
     prompt = f"""{sys_prompt}
 

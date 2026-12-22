@@ -6,6 +6,7 @@
 # Each step has its own backend and model. An empty model means "the backend's default_model".
 steps:
   score:    {backend: agy, model: gemini-4-hydrogen-medium}   # score postings
+  screen:   {backend: agy, model: gemini-4-neon-low}          # check eligibility before a draft
   tailor:   {backend: agy, model: gemini-4-neon-high}         # write the CV and cover letter
   check:    {backend: agy, model: gemini-4-neon-low}          # fact-check the drafts
   extract:  {backend: agy, model: gemini-4-hydrogen-low}      # read job-alert emails

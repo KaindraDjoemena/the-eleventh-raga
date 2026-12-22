@@ -545,7 +545,24 @@ async def test_models_tab_changes_a_step(populated, tmp_path, monkeypatch):
         await pilot.pause()
         assert str(table.get_row_at(0)[3]) == "ok"
 
-        await pilot.press("down", "enter")  # tailor: type a name that is not in the list
+        await pilot.press("down", "down", "enter")  # tailor: type a name that is not in the list
         app.screen.query_one("#mm-model", Input).value = "typed"
         await pilot.press("ctrl+s")
         assert models.resolve("tailor") == ("agy", "typed")
+
+
+async def test_tailor_blocked_job_asks_first(populated, monkeypatch):
+    db = connect(populated)
+    db.execute("UPDATE jobs SET score_json=? WHERE id=1", (json.dumps(
+        {"screen": {"verdict": "blocked", "quote": "PhD only", "reason": "Needs a PhD", "old_score": 90}}),))
+    db.commit()
+    db.close()
+    calls = []
+    monkeypatch.setattr(pipeline, "tailor", lambda db, job_id, log=print, force=False: calls.append((job_id, force)))
+    app = InternDash(db_path=populated)
+    async with app.run_test() as pilot:
+        await pilot.press("2", "t")
+        assert isinstance(app.screen, ConfirmModal) and "PhD only" in app.screen.message
+        await pilot.press("y")
+        await app.workers.wait_for_complete()
+        assert calls == [(1, True)]

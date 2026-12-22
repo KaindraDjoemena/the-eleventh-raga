@@ -113,6 +113,15 @@ def score_text(row) -> Text:
     if not s:
         t.append("Not scored yet.", style="dim")
         return t
+    c = s.get("screen") or {}
+    if c.get("verdict") in ("unclear", "blocked"):
+        t.append("NOT ELIGIBLE: " if c["verdict"] == "blocked" else "Check eligibility: ", style="bold red")
+        t.append(f"{c.get('reason', '')}\n")
+        if c.get("quote"):
+            t.append(f"The posting says: \"{c['quote']}\"\n", style="italic")
+        t.append("\n")
+    if "summary" not in s:
+        return t
     t.append(f"{s.get('summary', '')}\n\n")
     ok = s.get("eligible")
     t.append("Eligible: ", style="bold")
@@ -1062,6 +1071,12 @@ class InternDash(App):
             self.notify("Score the job first (`s` in Jobs).", severity="warning")
             return
         job_id = row["id"]
+        found = pipeline.screen_result(row)
+        if found.get("verdict") == "blocked":
+            self.confirm(f"Not eligible: {found['reason']}\nThe posting says: \"{found['quote']}\"\nDraft it anyway?",
+                         lambda: self.start_task(f"tailor #{job_id}",
+                                                 lambda db, log: pipeline.tailor(db, job_id, log=log, force=True)))
+            return
         self.start_task(f"tailor #{job_id}", lambda db, log: pipeline.tailor(db, job_id, log=log))
 
 

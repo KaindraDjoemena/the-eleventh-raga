@@ -181,8 +181,8 @@ def score(db: sqlite3.Connection, limit: int | None = None, rescore: bool = Fals
     bsize = batch_size or cfg.get("batch_size", 8)
     scored = 0
 
-    for start in range(0, len(rows), bsize):
-        chunk = rows[start: start + bsize]
+    batches = llm.make_batches(rows, bsize)
+    for n, chunk in enumerate(batches, 1):
         results: dict[int, llm.Score] = {}
         rate_limited = False
         if len(chunk) > 1:
@@ -217,7 +217,7 @@ def score(db: sqlite3.Connection, limit: int | None = None, rescore: bool = Fals
             log(f"  #{job['id']:<5} {final:>3}  {job['title'][:55]} @ {job['company'][:25]}")
         if rate_limited:
             break
-        if start + bsize < len(rows) and cfg.get("delay_seconds", 0):
+        if n < len(batches) and cfg.get("delay_seconds", 0):
             time.sleep(cfg["delay_seconds"])
     return scored
 
@@ -240,9 +240,40 @@ def slugify(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40]
 
 
-def tailor(db: sqlite3.Connection, job_id: int, model: str | None = None, log=print) -> None:
+def screen_result(row) -> dict:
+    """The saved eligibility check of a job: verdict, quote, reason. Empty if it has none."""
+    return (json.loads(row["score_json"]) if row["score_json"] else {}).get("screen") or {}
+
+
+def screen(db: sqlite3.Connection, job_id: int, profile: dict, log=print) -> bool:
+    """Check the full posting for hard blockers. Saves the result. False = the job is blocked."""
+    job = get_job(db, job_id)
+    s = llm.screen(job, profile)
+    data = json.loads(job["score_json"]) if job["score_json"] else {}
+    old_score = (data.get("screen") or {}).get("old_score", job["score"])
+    data["screen"] = {**s.model_dump(), "old_score": old_score}
+    fields = {"score": old_score}
+    if s.verdict == "blocked":
+        if job["status"] in ("matched", "scored"):  # same rule as in scoring: not eligible means 20 or less
+            fields = {"score": min(old_score or 0, 20), "status": "scored"}
+        log(f"  #{job_id} NOT ELIGIBLE: {s.reason}\n      posting says: \"{s.quote}\"")
+    elif s.verdict == "unclear":
+        log(f"  #{job_id} check this yourself: {s.reason}")
+    update_job(db, job_id, score_json=json.dumps(data, ensure_ascii=False), **fields)
+    return s.verdict != "blocked"
+
+
+def tailor(db: sqlite3.Connection, job_id: int, model: str | None = None, log=print, force: bool = False) -> bool:
+    """Draft documents for one job. Returns False if the eligibility check blocks it (force skips the check)."""
     job = get_job(db, job_id)
     profile = load_profile()
+    seen = screen_result(job)
+    if force:
+        if seen.get("verdict") == "blocked":
+            update_job(db, job_id, score=seen.get("old_score"))
+    elif seen.get("verdict") not in ("ok", "unclear") and not screen(db, job_id, profile, log):
+        return False
+    job = get_job(db, job_id)
     master = load_master_cv()
     out = APPS_DIR / f"{job_id:05d}-{slugify(job['company'])}-{slugify(job['title'])}"
     out.mkdir(parents=True, exist_ok=True)
@@ -267,18 +298,21 @@ def tailor(db: sqlite3.Connection, job_id: int, model: str | None = None, log=pr
     update_job(db, job_id, status="drafted", app_dir=str(out))  # never touch user notes
     dropped_note = f", {len(ats_res['dropped_skills'])} dropped skills" if ats_res["dropped_skills"] else ""
     log(f"  #{job_id} drafted -> {out}  (upload: {cv.name}{', ' + str(len(issues)) + ' FACT ISSUES' if issues else ''}{dropped_note})")
+    return True
 
 
 def tailor_top(db: sqlite3.Connection, n: int, model: str | None = None, log=print) -> int:
     min_score = load_config()["scoring"]["min_score_to_tailor"]
-    rows = db.execute("SELECT id FROM jobs WHERE status='scored' AND score >= ? ORDER BY score DESC LIMIT ?",
-                      (min_score, n)).fetchall()
-    drafted = 0
+    rows = db.execute("SELECT id FROM jobs WHERE status='scored' AND score >= ? ORDER BY score DESC",
+                      (min_score,)).fetchall()
+    drafted = failed = 0
     for r in rows:
+        if drafted + failed >= n:  # a blocked job does not count: the next best job takes its place
+            break
         try:
-            tailor(db, r["id"], model=model, log=log)
-            drafted += 1
+            drafted += tailor(db, r["id"], model=model, log=log) is not False
         except Exception as e:
+            failed += 1
             log(f"  #{r['id']} FAILED: {e.__class__.__name__}: {str(e)[:200]}")
     return drafted
 

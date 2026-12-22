@@ -93,9 +93,12 @@ def show(job_id: int):
         typer.echo(f"dropped: {r['drop_reason']}")
     if r["score_json"]:
         s = json.loads(r["score_json"])
-        typer.echo(f"\nscore {r['score']}  eligible={s['eligible']}  {s['eligibility_notes']}")
-        typer.echo(f"summary: {s['summary']}\nmatched: {', '.join(s['matched_skills'])}")
-        typer.echo(f"gaps: {', '.join(s['gaps'])}\nred flags: {', '.join(s['red_flags']) or '-'}")
+        if "summary" in s:
+            typer.echo(f"\nscore {r['score']}  eligible={s['eligible']}  {s['eligibility_notes']}")
+            typer.echo(f"summary: {s['summary']}\nmatched: {', '.join(s['matched_skills'])}")
+            typer.echo(f"gaps: {', '.join(s['gaps'])}\nred flags: {', '.join(s['red_flags']) or '-'}")
+        if c := s.get("screen"):
+            typer.echo(f"eligibility check: {c['verdict']}  {c['reason']}" + (f'\n  posting says: "{c["quote"]}"' if c["quote"] else ""))
     if r["app_dir"]:
         typer.echo(f"\nfiles: {r['app_dir']}")
     typer.echo(f"\n{(r['description'] or '')[:3000]}")
@@ -113,11 +116,13 @@ def score(limit: Optional[int] = None, rescore: bool = False,
 @app.command()
 def tailor(job_id: Optional[int] = typer.Argument(None),
            top: int = typer.Option(0, help="Tailor the N best scored jobs."),
-           model: Optional[str] = typer.Option(None, help="Use this model for one run (see `intern models list`).")):
-    """Write a tailored CV + cover letter for one job, or the top N."""
+           model: Optional[str] = typer.Option(None, help="Use this model for one run (see `intern models list`)."),
+           force: bool = typer.Option(False, "--force", help="Skip the eligibility check (one job only).")):
+    """Check eligibility, then write a tailored CV + cover letter for one job, or the top N."""
     db = connect()
     if job_id:
-        pipeline.tailor(db, job_id, model=model, log=typer.echo)
+        if not pipeline.tailor(db, job_id, model=model, log=typer.echo, force=force):
+            typer.echo(f"No draft. To draft it anyway: intern tailor {job_id} --force")
     else:
         n = pipeline.tailor_top(db, top or 5, model=model, log=typer.echo)
         typer.echo(f"Drafted {n} application(s).")
@@ -137,6 +142,8 @@ def review():
         issues = pipeline.fact_issues(r["app_dir"])
         if issues:
             typer.echo(f"  !! {len(issues)} fact-check issue(s) - read {Path(r['app_dir']) / 'fact_check.md'}")
+        if pipeline.screen_result(r).get("verdict") in ("unclear", "blocked"):
+            typer.echo(f"  !! eligibility: {pipeline.screen_result(r)['reason']}")
         if r["notes"]:
             typer.echo(f"  notes: {r['notes']}")
         typer.echo(f"  files: {r['app_dir']}")

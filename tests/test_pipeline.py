@@ -341,6 +341,7 @@ def test_tailor_writes_docs_and_fact_check(tmp_path, flt, monkeypatch):
         form_answers=[llm.QA(question="Availability", answer="June 2027")],
     ))
     monkeypatch.setattr(llm, "fact_check", lambda draft, p, m, **_: ["Claimed 5 years experience"])
+    monkeypatch.setattr(llm, "screen", lambda job, p, **_: llm.Screen(verdict="ok", quote="", reason=""))
 
     pipeline.tailor(db, job_id, log=lambda *_: None)
     row = db.execute("SELECT status, app_dir, notes FROM jobs WHERE id=?", (job_id,)).fetchone()
@@ -655,9 +656,86 @@ def test_list_command_and_claude_do_not_get_job_source_keys(model_home, monkeypa
     seen = {}
 
     def fake_run(cmd, **kw):
-        seen.update(kw)
+        seen.update(kw, cmd=cmd)
         return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"structured_output": {"unsupported_claims": []}}), stderr="")
     monkeypatch.setattr(llm.shutil, "which", lambda name: name)
     monkeypatch.setattr(llm.subprocess, "run", fake_run)
     llm.ask_claude("hi", llm.FactCheck)
     assert "GMAIL_APP_PASSWORD" not in seen["env"] and Path(seen["cwd"]) != Path.cwd()
+    assert seen["cmd"][seen["cmd"].index("--setting-sources") + 1] == ""  # no personal CLAUDE.md
+
+
+def _posting(i, desc):
+    return {"id": i, "title": "Intern", "company": "C", "location": "Remote", "remote": 1, "tags": "[]",
+            "url": "https://x.test", "description": desc}
+
+
+def test_batches_keep_full_text(monkeypatch):
+    from intern import llm
+    rule = "You are currently pursuing a PhD."
+    jobs = [_posting(i, "a" * 3600 + rule + "b" * 5000) for i in range(10)]
+    batches = llm.make_batches(jobs, 8)
+    assert [j["id"] for b in batches for j in b] == list(range(10))
+    prompts = []
+    monkeypatch.setattr(llm, "ask", lambda p, s, **k: (prompts.append(p), (llm.BatchScore(results=[]), llm.CallMeta("x", "m")))[1])
+    for b in batches:
+        llm.score_batch(b, {})
+    assert sum(p.count(rule) for p in prompts) == 10
+    assert all(len(p.encode()) < 100_000 for p in prompts)
+    assert [len(b) for b in llm.make_batches([_posting(i, "short") for i in range(10)], 8)] == [8, 2]
+
+
+def test_screen_needs_a_real_quote(monkeypatch):
+    from intern import llm
+    job = _posting(1, "- You are currently pursuing a **PhD** in Computer Science.\nWe like cats.")
+    out = {}
+    monkeypatch.setattr(llm, "ask", lambda p, s, **k: (out["s"], None))
+    out["s"] = llm.Screen(verdict="blocked", quote="you are currently pursuing a PhD in computer science", reason="PhD")
+    assert llm.screen(job, {}).verdict == "blocked"
+    for fake in ["US citizens only", "", "...", "pursuing a Ph"]:
+        out["s"] = llm.Screen(verdict="blocked", quote=fake, reason="r")
+        assert llm.screen(job, {}).verdict == "unclear"
+
+
+def test_quote_check_supports_other_scripts():
+    from intern.llm import quote_in_text
+    assert quote_in_text("석사/박사 재학 중인 분", "자격 요건: 석사/박사 재학 중인 분.")
+    assert not quote_in_text("한국 국적자만", "자격 요건: 석사/박사 재학 중인 분.")
+    assert quote_in_text("must live ... in Paris", "You must live full time in Paris.")
+
+
+def test_tailor_top_skips_blocked_jobs(tmp_path, flt, monkeypatch):
+    from intern import llm, pipeline
+    db = connect(tmp_path / "t.db")
+    store(db, [J(f"Software Intern {i}", location="Worldwide", remote=True, company=f"C{i}") for i in range(4)], flt, "test")
+    ids = [r["id"] for r in db.execute("SELECT id FROM jobs ORDER BY id")]
+    for i, job_id in enumerate(ids):
+        db.execute("UPDATE jobs SET status='scored', score=?, score_json='{}' WHERE id=?", (95 - i, job_id))
+    verdicts = dict(zip(ids, ["blocked", "unclear", "ok", "ok"]))
+    calls = []
+    monkeypatch.setattr(pipeline, "APPS_DIR", tmp_path / "apps")
+    monkeypatch.setattr(pipeline, "load_profile", lambda: {"name": "Alex"})
+    monkeypatch.setattr(pipeline, "load_master_cv", lambda: "# Alex")
+    monkeypatch.setattr(pipeline, "write_doc", lambda *a, **k: tmp_path / "cv.html")
+    monkeypatch.setattr(llm, "screen", lambda job, p, **_: (calls.append(job["id"]), llm.Screen(
+        verdict=verdicts[job["id"]], quote="PhD only", reason="why"))[1])
+    monkeypatch.setattr(llm, "tailor", lambda *a, **k: llm.Draft(cv_markdown="x", cover_letter_markdown="y", form_answers=[]))
+    monkeypatch.setattr(llm, "fact_check", lambda *a, **k: [])
+
+    assert pipeline.tailor_top(db, 2, log=lambda *_: None) == 2
+    rows = {r["id"]: r for r in db.execute("SELECT * FROM jobs")}
+    assert [rows[i]["status"] for i in ids] == ["scored", "drafted", "drafted", "scored"]
+    assert rows[ids[0]]["score"] == 20 and pipeline.screen_result(rows[ids[0]])["quote"] == "PhD only"
+
+    calls.clear()  # force drafts the blocked job without a new check, and restores its score
+    assert pipeline.tailor(db, ids[0], log=lambda *_: None, force=True)
+    row = db.execute("SELECT * FROM jobs WHERE id=?", (ids[0],)).fetchone()
+    assert (row["status"], row["score"], calls) == ("drafted", 95, [])
+
+
+def test_screen_step_follows_check_in_old_settings(model_home):
+    from intern import models
+    models.set_step("check", "claude", "sonnet")
+    assert models.resolve("screen") == ("claude", "sonnet")
+    models.set_step("screen", "claude", "haiku")
+    assert models.resolve("screen") == ("claude", "haiku")
