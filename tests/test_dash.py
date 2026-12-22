@@ -554,7 +554,7 @@ async def test_models_tab_changes_a_step(populated, tmp_path, monkeypatch):
 async def test_tailor_blocked_job_asks_first(populated, monkeypatch):
     db = connect(populated)
     db.execute("UPDATE jobs SET score_json=? WHERE id=1", (json.dumps(
-        {"screen": {"verdict": "blocked", "quote": "PhD only", "reason": "Needs a PhD", "old_score": 90}}),))
+        {"screen": {"verdict": "blocked", "quote": "PhD only [@click=app.quit]x[/] [/b]", "reason": "Needs a PhD", "old_score": 90}}),))
     db.commit()
     db.close()
     calls = []
@@ -563,6 +563,7 @@ async def test_tailor_blocked_job_asks_first(populated, monkeypatch):
     async with app.run_test() as pilot:
         await pilot.press("2", "t")
         assert isinstance(app.screen, ConfirmModal) and "PhD only" in app.screen.message
+        assert "[@click=app.quit]" in str(app.screen.query_one(".dialog-text").render())  # shown as plain text
         await pilot.press("y")
         await app.workers.wait_for_complete()
         assert calls == [(1, True)]

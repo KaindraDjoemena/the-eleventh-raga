@@ -178,7 +178,7 @@ class ConfirmModal(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
-            yield Label(self.message, classes="dialog-text")
+            yield Label(Text(self.message), classes="dialog-text")  # untrusted text: no markup
             with Horizontal(classes="dialog-buttons"):
                 yield Button("Yes (y)", variant="primary", id="yes")
                 yield Button("No (n)", id="no")
@@ -984,7 +984,7 @@ class InternDash(App):
             profile = load_profile()
             result = self.run_browser(row["apply_url"] or row["url"], profile, cv, d / "cover_letter.md")
         except (SystemExit, Exception) as e:
-            self.notify(f"Apply failed: {getattr(e, 'code', None) or e}", severity="error")
+            self.notify(f"Apply failed: {getattr(e, 'code', None) or e}", severity="error", markup=False)
             return
         if result == "applied":
             self.set_status(job_id, "applied")
@@ -1034,7 +1034,7 @@ class InternDash(App):
         self._busy = None
         self._fact_cache.clear()
         if error:
-            self.notify(f"{label} failed: {error}", severity="error", timeout=10)
+            self.notify(f"{label} failed: {error}", severity="error", timeout=10, markup=False)
         else:
             self.notify(f"{label} finished")
         self.refresh_all()
